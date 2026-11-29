@@ -1,0 +1,1867 @@
+{
+  "benchmark_subset": "PTOBench-40",
+  "schema_version": 1,
+  "deterministic_protocol": {
+    "eligibility": {
+      "certification_status": "ready",
+      "latency_window_ms": [
+        0.3,
+        150.0
+      ],
+      "min_editable_options": 3,
+      "unique_stems_required": 40
+    },
+    "quotas": {
+      "granularity": {
+        "operator-level": 8,
+        "subgraph-level": 27,
+        "model-level": 5
+      },
+      "device_count": {
+        "1": 20,
+        "2": 10,
+        "4": 5,
+        "8": 5
+      },
+      "granularity_x_device": {
+        "model-level__1npu": 1,
+        "model-level__2npu": 4,
+        "operator-level__1npu": 7,
+        "operator-level__2npu": 1,
+        "subgraph-level__1npu": 12,
+        "subgraph-level__2npu": 5,
+        "subgraph-level__4npu": 5,
+        "subgraph-level__8npu": 5
+      },
+      "core_7_category_pct_window": [
+        45.0,
+        75.0
+      ],
+      "min_softmax_cases": 4,
+      "min_reduction_cases": 3,
+      "preferred_reduction_cases": 4,
+      "min_homomorphic_2_4_8_triples": 3
+    },
+    "zero_cherry_picking": "Strictly derived from static case metadata, tuning policies, candidate_seed source stats, and certified ref baseline latency; zero experiment or agent speedup logs accessed."
+  },
+  "eligibility_funnel": {
+    "catalog_total_cases": 311,
+    "catalog_unique_stems": 140,
+    "eligible_cases": 221,
+    "eligible_unique_stems": 108,
+    "excluded_cases": 90,
+    "exclusion_reason_counts": {
+      "editable_opts_lt_3": 4,
+      "latency_gt_150.0ms": 2,
+      "latency_lt_0.30ms": 75,
+      "latency_lt_0.30ms+editable_opts_lt_3": 9
+    },
+    "cases_exceeding_150ms": [
+      {
+        "case_id": "deepseek_v4_flash_mtp.prefill_cp_hca_cp4_pro",
+        "granularity": "subgraph-level",
+        "device_count": 4,
+        "latency_ms": 171.67,
+        "n_editable_opts": 3
+      },
+      {
+        "case_id": "qwen3_14b.qwen3_14b_prefill",
+        "granularity": "subgraph-level",
+        "device_count": 1,
+        "latency_ms": 158.462,
+        "n_editable_opts": 4
+      }
+    ],
+    "variant_fallback_notes": [
+      {
+        "stem": "deepseek_v4.prefill_layer_ep4_csa",
+        "excluded_pro_case_id": null,
+        "fallback_case_id": "deepseek_v4.prefill_layer_ep4_csa_flash",
+        "reason": "_pro variant absent in 311 certified catalog; selected highest available tier"
+      },
+      {
+        "stem": "deepseek_v4.prefill_layer_ep8_csa",
+        "excluded_pro_case_id": null,
+        "fallback_case_id": "deepseek_v4.prefill_layer_ep8_csa_flash",
+        "reason": "_pro variant absent in 311 certified catalog; selected highest available tier"
+      },
+      {
+        "stem": "deepseek_v4.prefill_layer_ep8_hca",
+        "excluded_pro_case_id": null,
+        "fallback_case_id": "deepseek_v4.prefill_layer_ep8_hca_flash",
+        "reason": "_pro variant absent in 311 certified catalog; selected highest available tier"
+      },
+      {
+        "stem": "deepseek_v4.prefill_layer_ep8_swa",
+        "excluded_pro_case_id": null,
+        "fallback_case_id": "deepseek_v4.prefill_layer_ep8_swa_flash",
+        "reason": "_pro variant absent in 311 certified catalog; selected highest available tier"
+      },
+      {
+        "stem": "deepseek_v4.sparse_attn",
+        "excluded_pro_case_id": null,
+        "fallback_case_id": "deepseek_v4.sparse_attn_flash",
+        "reason": "_pro variant absent in 311 certified catalog; selected highest available tier"
+      },
+      {
+        "stem": "deepseek_v4_flash_mtp.prefill_cp_hca_cp4",
+        "excluded_pro_case_id": "deepseek_v4_flash_mtp.prefill_cp_hca_cp4_pro",
+        "fallback_case_id": "deepseek_v4_flash_mtp.prefill_cp_hca_cp4_flash",
+        "reason": "latency_ms=171.670 > 150.0"
+      }
+    ]
+  },
+  "catalog_311_summary": {
+    "total_cases": 311,
+    "unique_stems": 140,
+    "granularity_counts": {
+      "operator-level": 50,
+      "subgraph-level": 251,
+      "model-level": 10
+    },
+    "granularity_pct": {
+      "operator-level": 16.08,
+      "subgraph-level": 80.71,
+      "model-level": 3.22
+    },
+    "device_counts": {
+      "1": 210,
+      "2": 54,
+      "4": 24,
+      "8": 23
+    },
+    "device_pct": {
+      "1": 67.52,
+      "2": 17.36,
+      "4": 7.72,
+      "8": 7.4
+    },
+    "granularity_x_device": {
+      "operator-level": {
+        "1": 38,
+        "2": 6,
+        "4": 3,
+        "8": 3
+      },
+      "subgraph-level": {
+        "1": 171,
+        "2": 39,
+        "4": 21,
+        "8": 20
+      },
+      "model-level": {
+        "1": 1,
+        "2": 9,
+        "4": 0,
+        "8": 0
+      }
+    },
+    "operator_category_counts": {
+      "matmul": 220,
+      "attention": 119,
+      "normalization": 197,
+      "softmax": 38,
+      "reduction": 16,
+      "selection": 87,
+      "elementwise": 144,
+      "indexing": 143,
+      "communication": 80
+    },
+    "operator_category_pct": {
+      "matmul": 70.74,
+      "attention": 38.26,
+      "normalization": 63.34,
+      "softmax": 12.22,
+      "reduction": 5.14,
+      "selection": 27.97,
+      "elementwise": 46.3,
+      "indexing": 45.98,
+      "communication": 25.72
+    },
+    "editable_options_distribution": {
+      "2": 13,
+      "3": 95,
+      "4": 203
+    },
+    "variant_tier_distribution": {
+      "base": 35,
+      "demo": 94,
+      "flash": 105,
+      "pro": 77
+    },
+    "latency_ms_quantiles": {
+      "min": 0.006,
+      "p10": 0.0735,
+      "p25": 0.2738,
+      "p50_median": 1.2002,
+      "p75": 8.1676,
+      "p90": 26.1095,
+      "max": 171.6701,
+      "mean": 11.3143
+    },
+    "loc_quantiles": {
+      "min": 23.0,
+      "p10": 79.0,
+      "p25": 209.5,
+      "p50_median": 393.0,
+      "p75": 1115.0,
+      "p90": 2809.0,
+      "max": 6613.0,
+      "mean": 1005.5273
+    },
+    "n_files_quantiles": {
+      "min": 1.0,
+      "p10": 1.0,
+      "p25": 1.0,
+      "p50_median": 1.0,
+      "p75": 7.0,
+      "p90": 14.0,
+      "max": 22.0,
+      "mean": 4.8039
+    }
+  },
+  "ptobench_40_summary": {
+    "total_cases": 40,
+    "unique_stems": 40,
+    "granularity_counts": {
+      "operator-level": 8,
+      "subgraph-level": 27,
+      "model-level": 5
+    },
+    "granularity_pct": {
+      "operator-level": 20.0,
+      "subgraph-level": 67.5,
+      "model-level": 12.5
+    },
+    "device_counts": {
+      "1": 20,
+      "2": 10,
+      "4": 5,
+      "8": 5
+    },
+    "device_pct": {
+      "1": 50.0,
+      "2": 25.0,
+      "4": 12.5,
+      "8": 12.5
+    },
+    "granularity_x_device": {
+      "operator-level": {
+        "1": 7,
+        "2": 1,
+        "4": 0,
+        "8": 0
+      },
+      "subgraph-level": {
+        "1": 12,
+        "2": 5,
+        "4": 5,
+        "8": 5
+      },
+      "model-level": {
+        "1": 1,
+        "2": 4,
+        "4": 0,
+        "8": 0
+      }
+    },
+    "operator_category_counts": {
+      "matmul": 29,
+      "attention": 22,
+      "normalization": 23,
+      "softmax": 4,
+      "reduction": 4,
+      "selection": 21,
+      "elementwise": 18,
+      "indexing": 25,
+      "communication": 18
+    },
+    "operator_category_pct": {
+      "matmul": 72.5,
+      "attention": 55.0,
+      "normalization": 57.5,
+      "softmax": 10.0,
+      "reduction": 10.0,
+      "selection": 52.5,
+      "elementwise": 45.0,
+      "indexing": 62.5,
+      "communication": 45.0
+    },
+    "editable_options_distribution": {
+      "3": 22,
+      "4": 18
+    },
+    "variant_tier_distribution": {
+      "base": 8,
+      "flash": 5,
+      "pro": 27
+    },
+    "latency_ms_quantiles": {
+      "min": 0.3167,
+      "p10": 0.7791,
+      "p25": 2.2067,
+      "p50_median": 11.2426,
+      "p75": 42.0995,
+      "p90": 97.4915,
+      "max": 146.59,
+      "mean": 32.3619
+    },
+    "loc_quantiles": {
+      "min": 71.0,
+      "p10": 157.5,
+      "p25": 275.25,
+      "p50_median": 891.5,
+      "p75": 2522.5,
+      "p90": 4062.1,
+      "max": 6418.0,
+      "mean": 1654.35
+    },
+    "n_files_quantiles": {
+      "min": 1.0,
+      "p10": 1.0,
+      "p25": 1.0,
+      "p50_median": 7.0,
+      "p75": 11.75,
+      "p90": 19.0,
+      "max": 22.0,
+      "mean": 7.775
+    }
+  },
+  "homomorphic_scaling_triples": [
+    {
+      "pattern": "deepseek_v4.prefill_layer_ep{N}_csa",
+      "paradigm": "full_layer_ep",
+      "pro_count": 1,
+      "total_files": 57,
+      "total_loc": 13274,
+      "total_latency_ms": 365.633,
+      "cases": [
+        {
+          "device_count": 2,
+          "case_id": "deepseek_v4.prefill_layer_ep2_csa_pro",
+          "variant": "pro",
+          "latency_ms": 146.59,
+          "n_files": 19,
+          "loc": 4566
+        },
+        {
+          "device_count": 4,
+          "case_id": "deepseek_v4.prefill_layer_ep4_csa_flash",
+          "variant": "flash",
+          "latency_ms": 112.295,
+          "n_files": 19,
+          "loc": 4609
+        },
+        {
+          "device_count": 8,
+          "case_id": "deepseek_v4.prefill_layer_ep8_csa_flash",
+          "variant": "flash",
+          "latency_ms": 106.748,
+          "n_files": 19,
+          "loc": 4099
+        }
+      ]
+    },
+    {
+      "pattern": "deepseek_v4_flash_mtp.prefill_cp_csa_cp{N}",
+      "paradigm": "context_parallel_attn",
+      "pro_count": 3,
+      "total_files": 32,
+      "total_loc": 7053,
+      "total_latency_ms": 165.613,
+      "cases": [
+        {
+          "device_count": 2,
+          "case_id": "deepseek_v4_flash_mtp.prefill_cp_csa_cp2_pro",
+          "variant": "pro",
+          "latency_ms": 89.018,
+          "n_files": 10,
+          "loc": 2361
+        },
+        {
+          "device_count": 4,
+          "case_id": "deepseek_v4_flash_mtp.prefill_cp_csa_cp4_pro",
+          "variant": "pro",
+          "latency_ms": 36.899,
+          "n_files": 11,
+          "loc": 2369
+        },
+        {
+          "device_count": 8,
+          "case_id": "deepseek_v4_flash_mtp.prefill_cp_csa_cp8_pro",
+          "variant": "pro",
+          "latency_ms": 39.695,
+          "n_files": 11,
+          "loc": 2323
+        }
+      ]
+    },
+    {
+      "pattern": "deepseek_v4.prefill_moe_ep{N}",
+      "paradigm": "standalone_moe_ep",
+      "pro_count": 3,
+      "total_files": 21,
+      "total_loc": 2414,
+      "total_latency_ms": 32.829,
+      "cases": [
+        {
+          "device_count": 2,
+          "case_id": "deepseek_v4.prefill_moe_ep2_pro",
+          "variant": "pro",
+          "latency_ms": 10.827,
+          "n_files": 7,
+          "loc": 804
+        },
+        {
+          "device_count": 4,
+          "case_id": "deepseek_v4.prefill_moe_ep4_pro",
+          "variant": "pro",
+          "latency_ms": 11.622,
+          "n_files": 7,
+          "loc": 804
+        },
+        {
+          "device_count": 8,
+          "case_id": "deepseek_v4.prefill_moe_ep8_pro",
+          "variant": "pro",
+          "latency_ms": 10.381,
+          "n_files": 7,
+          "loc": 806
+        }
+      ]
+    }
+  ],
+  "all_candidate_scaling_triples": [
+    {
+      "pattern": "deepseek_v4.moe_ep_ep{N}",
+      "paradigm": "standalone_moe_ep",
+      "selected": false,
+      "category_homomorphic": false,
+      "pro_count": 2,
+      "total_files": 24,
+      "total_loc": 2435,
+      "case_ids": [
+        "deepseek_v4.moe_ep_ep2_pro",
+        "deepseek_v4.moe_ep_ep4_pro",
+        "deepseek_v4.moe_ep_ep8_flash"
+      ]
+    },
+    {
+      "pattern": "deepseek_v4.moe_ep{N}",
+      "paradigm": "standalone_moe_ep",
+      "selected": false,
+      "category_homomorphic": true,
+      "pro_count": 2,
+      "total_files": 18,
+      "total_loc": 2822,
+      "case_ids": [
+        "deepseek_v4.moe_ep2_pro",
+        "deepseek_v4.moe_ep4_pro",
+        "deepseek_v4.moe_ep8_flash"
+      ]
+    },
+    {
+      "pattern": "deepseek_v4.prefill_layer_ep{N}_csa",
+      "paradigm": "full_layer_ep",
+      "selected": true,
+      "category_homomorphic": true,
+      "pro_count": 1,
+      "total_files": 57,
+      "total_loc": 13274,
+      "case_ids": [
+        "deepseek_v4.prefill_layer_ep2_csa_pro",
+        "deepseek_v4.prefill_layer_ep4_csa_flash",
+        "deepseek_v4.prefill_layer_ep8_csa_flash"
+      ]
+    },
+    {
+      "pattern": "deepseek_v4.prefill_layer_ep{N}_hca",
+      "paradigm": "full_layer_ep",
+      "selected": false,
+      "category_homomorphic": true,
+      "pro_count": 0,
+      "total_files": 57,
+      "total_loc": 13266,
+      "case_ids": [
+        "deepseek_v4.prefill_layer_ep2_hca_flash",
+        "deepseek_v4.prefill_layer_ep4_hca_flash",
+        "deepseek_v4.prefill_layer_ep8_hca_flash"
+      ]
+    },
+    {
+      "pattern": "deepseek_v4.prefill_layer_ep{N}_swa",
+      "paradigm": "full_layer_ep",
+      "selected": false,
+      "category_homomorphic": true,
+      "pro_count": 0,
+      "total_files": 57,
+      "total_loc": 13246,
+      "case_ids": [
+        "deepseek_v4.prefill_layer_ep2_swa_flash",
+        "deepseek_v4.prefill_layer_ep4_swa_flash",
+        "deepseek_v4.prefill_layer_ep8_swa_flash"
+      ]
+    },
+    {
+      "pattern": "deepseek_v4.prefill_moe_ep{N}",
+      "paradigm": "standalone_moe_ep",
+      "selected": true,
+      "category_homomorphic": true,
+      "pro_count": 3,
+      "total_files": 21,
+      "total_loc": 2414,
+      "case_ids": [
+        "deepseek_v4.prefill_moe_ep2_pro",
+        "deepseek_v4.prefill_moe_ep4_pro",
+        "deepseek_v4.prefill_moe_ep8_pro"
+      ]
+    },
+    {
+      "pattern": "deepseek_v4_flash_mtp.prefill_cp_csa_cp{N}",
+      "paradigm": "context_parallel_attn",
+      "selected": true,
+      "category_homomorphic": true,
+      "pro_count": 3,
+      "total_files": 32,
+      "total_loc": 7053,
+      "case_ids": [
+        "deepseek_v4_flash_mtp.prefill_cp_csa_cp2_pro",
+        "deepseek_v4_flash_mtp.prefill_cp_csa_cp4_pro",
+        "deepseek_v4_flash_mtp.prefill_cp_csa_cp8_pro"
+      ]
+    },
+    {
+      "pattern": "deepseek_v4_flash_mtp.prefill_cp_hca_cp{N}",
+      "paradigm": "context_parallel_attn",
+      "selected": false,
+      "category_homomorphic": false,
+      "pro_count": 0,
+      "total_files": 27,
+      "total_loc": 4372,
+      "case_ids": [
+        "deepseek_v4_flash_mtp.prefill_cp_hca_cp2_flash",
+        "deepseek_v4_flash_mtp.prefill_cp_hca_cp4_flash",
+        "deepseek_v4_flash_mtp.prefill_cp_hca_cp8_flash"
+      ]
+    },
+    {
+      "pattern": "deepseek_v4_flash_mtp.prefill_cp_swa_cp{N}",
+      "paradigm": "context_parallel_attn",
+      "selected": false,
+      "category_homomorphic": false,
+      "pro_count": 1,
+      "total_files": 21,
+      "total_loc": 3078,
+      "case_ids": [
+        "deepseek_v4_flash_mtp.prefill_cp_swa_cp2_flash",
+        "deepseek_v4_flash_mtp.prefill_cp_swa_cp4_pro",
+        "deepseek_v4_flash_mtp.prefill_cp_swa_cp8_flash"
+      ]
+    }
+  ],
+  "formal_48_overlap": {
+    "formal_48_total_cases": 48,
+    "formal_48_unique_stems": 30,
+    "formal_48_duplicate_variant_rows": 18,
+    "exact_case_id_overlap_count": 14,
+    "exact_case_id_overlap_pct_of_40": 35.0,
+    "stem_overlap_count": 19,
+    "stem_overlap_pct_of_40": 47.5,
+    "new_unique_stems_added_count": 21,
+    "exact_overlap_case_ids": [
+      "deepseek_v3_2.deepseek_v3_2_decode_front_scope4_full",
+      "deepseek_v3_2.deepseek_v3_2_decode_front_scope4_reduced",
+      "deepseek_v4.lm_head_tp2_pro",
+      "deepseek_v4.moe_combine_pro",
+      "deepseek_v4.prefill_layer_ep2_csa_pro",
+      "deepseek_v4.prefill_layer_ep4_csa_flash",
+      "deepseek_v4.prefill_layer_ep8_csa_flash",
+      "deepseek_v4.prefill_moe_ep2_pro",
+      "deepseek_v4.prefill_moe_ep8_pro",
+      "deepseek_v4.sparse_attn_flash",
+      "deepseek_v4.synthetic_token_loop_decode_pro",
+      "deepseek_v4_flash_dspark.dspark_drafter_pro",
+      "deepseek_v4_flash_mtp.sample_pro",
+      "qwen3_14b.topk_select_k32"
+    ],
+    "variant_upgraded_stems": [
+      {
+        "stem": "deepseek_v4_flash_dspark.prefill_layer_hca",
+        "ptobench_40_case_id": "deepseek_v4_flash_dspark.prefill_layer_hca_pro",
+        "formal_48_case_ids": [
+          "deepseek_v4_flash_dspark.prefill_layer_hca_demo",
+          "deepseek_v4_flash_dspark.prefill_layer_hca_flash"
+        ]
+      },
+      {
+        "stem": "deepseek_v4_flash_mtp.prefill_cp_csa_cp4",
+        "ptobench_40_case_id": "deepseek_v4_flash_mtp.prefill_cp_csa_cp4_pro",
+        "formal_48_case_ids": [
+          "deepseek_v4_flash_mtp.prefill_cp_csa_cp4_flash"
+        ]
+      },
+      {
+        "stem": "deepseek_v4.prefill_moe_ep4",
+        "ptobench_40_case_id": "deepseek_v4.prefill_moe_ep4_pro",
+        "formal_48_case_ids": [
+          "deepseek_v4.prefill_moe_ep4_demo",
+          "deepseek_v4.prefill_moe_ep4_flash"
+        ]
+      },
+      {
+        "stem": "deepseek_v4_flash_mtp.prefill_cp_csa_cp8",
+        "ptobench_40_case_id": "deepseek_v4_flash_mtp.prefill_cp_csa_cp8_pro",
+        "formal_48_case_ids": [
+          "deepseek_v4_flash_mtp.prefill_cp_csa_cp8_flash"
+        ]
+      },
+      {
+        "stem": "deepseek_v4.synthetic_token_loop_prefill",
+        "ptobench_40_case_id": "deepseek_v4.synthetic_token_loop_prefill_pro",
+        "formal_48_case_ids": [
+          "deepseek_v4.synthetic_token_loop_prefill_flash"
+        ]
+      }
+    ],
+    "new_stems_not_in_formal_48": [
+      "deepseek_v3_2.deepseek_v3_2_decode_front_scope2",
+      "deepseek_v3_2.deepseek_v3_2_decode_front_scope3",
+      "deepseek_v4.compressor_ratio4",
+      "deepseek_v4.decode_indexer",
+      "deepseek_v4.decode_o_proj_grouped",
+      "deepseek_v4.deepseek_v4_decode_swa",
+      "deepseek_v4.indexer_compressor",
+      "deepseek_v4.moe_dispatch_combine",
+      "deepseek_v4.moe_ep_ep4",
+      "deepseek_v4.prefill_attention_csa",
+      "deepseek_v4.prefill_indexer",
+      "deepseek_v4.prefill_layer_ep8_hca",
+      "deepseek_v4.prefill_layer_ep8_swa",
+      "deepseek_v4_flash_dspark.decode_hca",
+      "deepseek_v4_flash_dspark.dspark_prefill",
+      "deepseek_v4_flash_dspark.lm_head",
+      "deepseek_v4_flash_dspark.prefill_csa",
+      "deepseek_v4_flash_dspark.prefill_hca",
+      "deepseek_v4_flash_mtp.prefill_cp_csa_cp2",
+      "deepseek_v4_flash_mtp.prefill_cp_swa_cp4",
+      "qwen3_14b.prefill_fwd"
+    ]
+  },
+  "assertions": {
+    "all_passed": true,
+    "checks": {
+      "exact_40_cases_and_40_unique_stems": true,
+      "all_certified_ready": true,
+      "all_within_latency_0_30_to_150_ms": true,
+      "all_editable_opts_ge_3": true,
+      "granularity_exact_8_27_5": true,
+      "device_counts_exact_global_and_deconfounded": true,
+      "all_5_model_level_stems_included": true,
+      "mandatory_token_logits_components_included": true,
+      "all_9_categories_covered": true,
+      "softmax_ge_4": true,
+      "reduction_ge_3": true,
+      "reduction_ge_4_stretch_achieved": true,
+      "core_7_categories_within_45_to_75_pct": true,
+      "at_least_3_complete_2_4_8_subgraph_triples": true
+    }
+  },
+  "selected_cases": [
+    {
+      "case_id": "deepseek_v4_flash_mtp.sample_pro",
+      "stem": "deepseek_v4_flash_mtp.sample",
+      "variant": "pro",
+      "granularity": "operator-level",
+      "device_count": 1,
+      "operator_categories": [
+        "selection",
+        "elementwise"
+      ],
+      "latency_ms": 1.975,
+      "n_editable_opts": 4,
+      "editable_options": [
+        "aicpu_thread_num",
+        "analyze_auto_scopes_for_deps",
+        "memory_planner",
+        "ring_task_window"
+      ],
+      "n_files": 1,
+      "loc": 432,
+      "outputs": [
+        "sampled_ids"
+      ],
+      "selection_role": "Mandatory token/logits operator (1 NPU)"
+    },
+    {
+      "case_id": "qwen3_14b.topk_select_k32",
+      "stem": "qwen3_14b.topk_select_k32",
+      "variant": "base",
+      "granularity": "operator-level",
+      "device_count": 1,
+      "operator_categories": [
+        "selection"
+      ],
+      "latency_ms": 0.317,
+      "n_editable_opts": 4,
+      "editable_options": [
+        "aicpu_thread_num",
+        "analyze_auto_scopes_for_deps",
+        "memory_planner",
+        "ring_task_window"
+      ],
+      "n_files": 1,
+      "loc": 228,
+      "outputs": [
+        "topk_values",
+        "topk_indices"
+      ],
+      "selection_role": "Operator-level 1 NPU eligible stem"
+    },
+    {
+      "case_id": "deepseek_v4.decode_o_proj_grouped",
+      "stem": "deepseek_v4.decode_o_proj_grouped",
+      "variant": "base",
+      "granularity": "operator-level",
+      "device_count": 1,
+      "operator_categories": [
+        "matmul"
+      ],
+      "latency_ms": 0.399,
+      "n_editable_opts": 4,
+      "editable_options": [
+        "aicpu_thread_num",
+        "analyze_auto_scopes_for_deps",
+        "memory_planner",
+        "ring_task_window"
+      ],
+      "n_files": 1,
+      "loc": 94,
+      "outputs": [
+        "attn_out"
+      ],
+      "selection_role": "Operator-level 1 NPU eligible stem"
+    },
+    {
+      "case_id": "deepseek_v4.moe_combine_pro",
+      "stem": "deepseek_v4.moe_combine",
+      "variant": "pro",
+      "granularity": "operator-level",
+      "device_count": 1,
+      "operator_categories": [
+        "reduction",
+        "indexing"
+      ],
+      "latency_ms": 0.939,
+      "n_editable_opts": 4,
+      "editable_options": [
+        "aicpu_thread_num",
+        "analyze_auto_scopes_for_deps",
+        "memory_planner",
+        "ring_task_window"
+      ],
+      "n_files": 1,
+      "loc": 71,
+      "outputs": [
+        "ffn_out"
+      ],
+      "selection_role": "Operator-level 1 NPU + tail category (reduction)"
+    },
+    {
+      "case_id": "deepseek_v3_2.deepseek_v3_2_decode_front_scope4_reduced",
+      "stem": "deepseek_v3_2.deepseek_v3_2_decode_front_scope4_reduced",
+      "variant": "base",
+      "granularity": "operator-level",
+      "device_count": 1,
+      "operator_categories": [
+        "attention"
+      ],
+      "latency_ms": 1.138,
+      "n_editable_opts": 3,
+      "editable_options": [
+        "aicpu_thread_num",
+        "analyze_auto_scopes_for_deps",
+        "memory_planner"
+      ],
+      "n_files": 1,
+      "loc": 260,
+      "outputs": [
+        "dispatch_buf"
+      ],
+      "selection_role": "Operator-level 1 NPU eligible stem"
+    },
+    {
+      "case_id": "deepseek_v3_2.deepseek_v3_2_decode_front_scope4_full",
+      "stem": "deepseek_v3_2.deepseek_v3_2_decode_front_scope4_full",
+      "variant": "base",
+      "granularity": "operator-level",
+      "device_count": 1,
+      "operator_categories": [
+        "attention"
+      ],
+      "latency_ms": 16.013,
+      "n_editable_opts": 3,
+      "editable_options": [
+        "aicpu_thread_num",
+        "analyze_auto_scopes_for_deps",
+        "memory_planner"
+      ],
+      "n_files": 1,
+      "loc": 233,
+      "outputs": [
+        "dispatch_buf"
+      ],
+      "selection_role": "Operator-level 1 NPU eligible stem"
+    },
+    {
+      "case_id": "deepseek_v4.sparse_attn_flash",
+      "stem": "deepseek_v4.sparse_attn",
+      "variant": "flash",
+      "granularity": "operator-level",
+      "device_count": 1,
+      "operator_categories": [
+        "attention"
+      ],
+      "latency_ms": 1.244,
+      "n_editable_opts": 4,
+      "editable_options": [
+        "aicpu_thread_num",
+        "analyze_auto_scopes_for_deps",
+        "memory_planner",
+        "ring_task_window"
+      ],
+      "n_files": 1,
+      "loc": 490,
+      "outputs": [
+        "attn_out"
+      ],
+      "selection_role": "Operator-level 1 NPU eligible stem"
+    },
+    {
+      "case_id": "deepseek_v4.lm_head_tp2_pro",
+      "stem": "deepseek_v4.lm_head_tp2",
+      "variant": "pro",
+      "granularity": "operator-level",
+      "device_count": 2,
+      "operator_categories": [
+        "matmul",
+        "communication"
+      ],
+      "latency_ms": 2.476,
+      "n_editable_opts": 3,
+      "editable_options": [
+        "analyze_auto_scopes_for_deps",
+        "memory_planner",
+        "ring_task_window"
+      ],
+      "n_files": 1,
+      "loc": 153,
+      "outputs": [
+        "logits"
+      ],
+      "selection_role": "Mandatory token/logits operator (2 NPU)"
+    },
+    {
+      "case_id": "deepseek_v4.prefill_attention_csa_pro",
+      "stem": "deepseek_v4.prefill_attention_csa",
+      "variant": "pro",
+      "granularity": "subgraph-level",
+      "device_count": 1,
+      "operator_categories": [
+        "attention",
+        "normalization"
+      ],
+      "latency_ms": 8.064,
+      "n_editable_opts": 4,
+      "editable_options": [
+        "aicpu_thread_num",
+        "analyze_auto_scopes_for_deps",
+        "memory_planner",
+        "ring_task_window"
+      ],
+      "n_files": 9,
+      "loc": 2107,
+      "outputs": [
+        "x_out",
+        "kv_cache",
+        "cmp_kv",
+        "idx_kv_cache",
+        "idx_kv_scale"
+      ],
+      "selection_role": "Top-priority subgraph 1 NPU complexity/balance"
+    },
+    {
+      "case_id": "deepseek_v4_flash_dspark.prefill_csa_pro",
+      "stem": "deepseek_v4_flash_dspark.prefill_csa",
+      "variant": "pro",
+      "granularity": "subgraph-level",
+      "device_count": 1,
+      "operator_categories": [
+        "normalization",
+        "indexing"
+      ],
+      "latency_ms": 6.996,
+      "n_editable_opts": 4,
+      "editable_options": [
+        "aicpu_thread_num",
+        "analyze_auto_scopes_for_deps",
+        "memory_planner",
+        "ring_task_window"
+      ],
+      "n_files": 9,
+      "loc": 1789,
+      "outputs": [
+        "x_out",
+        "kv_cache"
+      ],
+      "selection_role": "Top-priority subgraph 1 NPU complexity/balance"
+    },
+    {
+      "case_id": "deepseek_v4_flash_dspark.decode_hca_pro",
+      "stem": "deepseek_v4_flash_dspark.decode_hca",
+      "variant": "pro",
+      "granularity": "subgraph-level",
+      "device_count": 1,
+      "operator_categories": [
+        "attention"
+      ],
+      "latency_ms": 32.243,
+      "n_editable_opts": 4,
+      "editable_options": [
+        "aicpu_thread_num",
+        "analyze_auto_scopes_for_deps",
+        "memory_planner",
+        "ring_task_window"
+      ],
+      "n_files": 8,
+      "loc": 1293,
+      "outputs": [
+        "x_out",
+        "kv_cache"
+      ],
+      "selection_role": "Top-priority subgraph 1 NPU complexity/balance"
+    },
+    {
+      "case_id": "deepseek_v4_flash_dspark.prefill_hca_pro",
+      "stem": "deepseek_v4_flash_dspark.prefill_hca",
+      "variant": "pro",
+      "granularity": "subgraph-level",
+      "device_count": 1,
+      "operator_categories": [
+        "matmul",
+        "attention",
+        "normalization"
+      ],
+      "latency_ms": 10.863,
+      "n_editable_opts": 4,
+      "editable_options": [
+        "aicpu_thread_num",
+        "analyze_auto_scopes_for_deps",
+        "memory_planner",
+        "ring_task_window"
+      ],
+      "n_files": 7,
+      "loc": 1283,
+      "outputs": [
+        "x_out",
+        "kv_cache"
+      ],
+      "selection_role": "Top-priority subgraph 1 NPU complexity/balance"
+    },
+    {
+      "case_id": "deepseek_v4.deepseek_v4_decode_swa",
+      "stem": "deepseek_v4.deepseek_v4_decode_swa",
+      "variant": "base",
+      "granularity": "subgraph-level",
+      "device_count": 1,
+      "operator_categories": [
+        "matmul",
+        "attention",
+        "elementwise",
+        "indexing"
+      ],
+      "latency_ms": 10.687,
+      "n_editable_opts": 4,
+      "editable_options": [
+        "aicpu_thread_num",
+        "analyze_auto_scopes_for_deps",
+        "memory_planner",
+        "ring_task_window"
+      ],
+      "n_files": 5,
+      "loc": 974,
+      "outputs": [
+        "x_out"
+      ],
+      "selection_role": "Top-priority subgraph 1 NPU complexity/balance"
+    },
+    {
+      "case_id": "deepseek_v4.prefill_indexer_pro",
+      "stem": "deepseek_v4.prefill_indexer",
+      "variant": "pro",
+      "granularity": "subgraph-level",
+      "device_count": 1,
+      "operator_categories": [
+        "matmul",
+        "normalization",
+        "softmax",
+        "elementwise"
+      ],
+      "latency_ms": 0.579,
+      "n_editable_opts": 4,
+      "editable_options": [
+        "aicpu_thread_num",
+        "analyze_auto_scopes_for_deps",
+        "memory_planner",
+        "ring_task_window"
+      ],
+      "n_files": 2,
+      "loc": 659,
+      "outputs": [
+        "score",
+        "idx_kv_cache",
+        "idx_kv_scale",
+        "topk_idxs"
+      ],
+      "selection_role": "Subgraph 1 NPU + tail category (softmax)"
+    },
+    {
+      "case_id": "deepseek_v4.decode_indexer_pro",
+      "stem": "deepseek_v4.decode_indexer",
+      "variant": "pro",
+      "granularity": "subgraph-level",
+      "device_count": 1,
+      "operator_categories": [
+        "matmul",
+        "normalization",
+        "softmax",
+        "selection",
+        "elementwise",
+        "indexing"
+      ],
+      "latency_ms": 2.284,
+      "n_editable_opts": 4,
+      "editable_options": [
+        "aicpu_thread_num",
+        "analyze_auto_scopes_for_deps",
+        "memory_planner",
+        "ring_task_window"
+      ],
+      "n_files": 2,
+      "loc": 503,
+      "outputs": [
+        "score",
+        "idx_kv_cache",
+        "topk_idxs"
+      ],
+      "selection_role": "Subgraph 1 NPU + tail category (softmax)"
+    },
+    {
+      "case_id": "deepseek_v4.compressor_ratio4_pro",
+      "stem": "deepseek_v4.compressor_ratio4",
+      "variant": "pro",
+      "granularity": "subgraph-level",
+      "device_count": 1,
+      "operator_categories": [
+        "matmul",
+        "normalization",
+        "softmax",
+        "elementwise",
+        "indexing"
+      ],
+      "latency_ms": 0.801,
+      "n_editable_opts": 4,
+      "editable_options": [
+        "aicpu_thread_num",
+        "analyze_auto_scopes_for_deps",
+        "memory_planner",
+        "ring_task_window"
+      ],
+      "n_files": 1,
+      "loc": 277,
+      "outputs": [
+        "kv",
+        "kv_state",
+        "score_state",
+        "kv_cache"
+      ],
+      "selection_role": "Subgraph 1 NPU + tail category (softmax)"
+    },
+    {
+      "case_id": "deepseek_v4.indexer_compressor_pro",
+      "stem": "deepseek_v4.indexer_compressor",
+      "variant": "pro",
+      "granularity": "subgraph-level",
+      "device_count": 1,
+      "operator_categories": [
+        "normalization",
+        "softmax",
+        "elementwise",
+        "indexing"
+      ],
+      "latency_ms": 0.332,
+      "n_editable_opts": 4,
+      "editable_options": [
+        "aicpu_thread_num",
+        "analyze_auto_scopes_for_deps",
+        "memory_planner",
+        "ring_task_window"
+      ],
+      "n_files": 1,
+      "loc": 270,
+      "outputs": [
+        "kv",
+        "kv_state",
+        "score_state",
+        "kv_cache"
+      ],
+      "selection_role": "Subgraph 1 NPU + tail category (softmax)"
+    },
+    {
+      "case_id": "deepseek_v3_2.deepseek_v3_2_decode_front_scope2",
+      "stem": "deepseek_v3_2.deepseek_v3_2_decode_front_scope2",
+      "variant": "base",
+      "granularity": "subgraph-level",
+      "device_count": 1,
+      "operator_categories": [
+        "matmul",
+        "reduction"
+      ],
+      "latency_ms": 1.451,
+      "n_editable_opts": 4,
+      "editable_options": [
+        "aicpu_thread_num",
+        "analyze_auto_scopes_for_deps",
+        "memory_planner",
+        "ring_task_window"
+      ],
+      "n_files": 1,
+      "loc": 261,
+      "outputs": [
+        "q_idx_full_i8_out",
+        "q_idx_scale_heads_out",
+        "weights_out",
+        "k_cache_idx_i8",
+        "k_cache_idx_scale"
+      ],
+      "selection_role": "Subgraph 1 NPU + tail category (reduction)"
+    },
+    {
+      "case_id": "deepseek_v3_2.deepseek_v3_2_decode_front_scope3",
+      "stem": "deepseek_v3_2.deepseek_v3_2_decode_front_scope3",
+      "variant": "base",
+      "granularity": "subgraph-level",
+      "device_count": 1,
+      "operator_categories": [
+        "matmul",
+        "reduction",
+        "selection",
+        "elementwise",
+        "indexing"
+      ],
+      "latency_ms": 5.148,
+      "n_editable_opts": 4,
+      "editable_options": [
+        "aicpu_thread_num",
+        "analyze_auto_scopes_for_deps",
+        "memory_planner",
+        "ring_task_window"
+      ],
+      "n_files": 1,
+      "loc": 158,
+      "outputs": [
+        "topk_vals_out",
+        "topk_idx_out"
+      ],
+      "selection_role": "Subgraph 1 NPU + tail category (reduction)"
+    },
+    {
+      "case_id": "deepseek_v4.moe_dispatch_combine_pro",
+      "stem": "deepseek_v4.moe_dispatch_combine",
+      "variant": "pro",
+      "granularity": "subgraph-level",
+      "device_count": 1,
+      "operator_categories": [
+        "reduction",
+        "elementwise",
+        "indexing"
+      ],
+      "latency_ms": 43.725,
+      "n_editable_opts": 4,
+      "editable_options": [
+        "aicpu_thread_num",
+        "analyze_auto_scopes_for_deps",
+        "memory_planner",
+        "ring_task_window"
+      ],
+      "n_files": 1,
+      "loc": 108,
+      "outputs": [
+        "recv_expert_count",
+        "routed_y"
+      ],
+      "selection_role": "Subgraph 1 NPU + tail category (reduction)"
+    },
+    {
+      "case_id": "deepseek_v4_flash_dspark.prefill_layer_hca_pro",
+      "stem": "deepseek_v4_flash_dspark.prefill_layer_hca",
+      "variant": "pro",
+      "granularity": "subgraph-level",
+      "device_count": 2,
+      "operator_categories": [
+        "matmul",
+        "attention",
+        "normalization"
+      ],
+      "latency_ms": 23.317,
+      "n_editable_opts": 3,
+      "editable_options": [
+        "analyze_auto_scopes_for_deps",
+        "memory_planner",
+        "ring_task_window"
+      ],
+      "n_files": 20,
+      "loc": 6418,
+      "outputs": [
+        "hca_compress_state",
+        "csa_compress_state",
+        "csa_inner_compress_state",
+        "kv_cache",
+        "hca_cmp_kv",
+        "csa_cmp_kv",
+        "idx_kv_cache",
+        "idx_kv_scale",
+        "attn_stage",
+        "x_mixed",
+        "post_ffn",
+        "comb_ffn",
+        "ffn_out",
+        "x_next"
+      ],
+      "selection_role": "Top-priority subgraph 2 NPU slot"
+    },
+    {
+      "case_id": "deepseek_v4.prefill_layer_ep2_csa_pro",
+      "stem": "deepseek_v4.prefill_layer_ep2_csa",
+      "variant": "pro",
+      "granularity": "subgraph-level",
+      "device_count": 2,
+      "operator_categories": [
+        "matmul",
+        "attention",
+        "normalization",
+        "selection",
+        "elementwise",
+        "indexing",
+        "communication"
+      ],
+      "latency_ms": 146.59,
+      "n_editable_opts": 3,
+      "editable_options": [
+        "analyze_auto_scopes_for_deps",
+        "memory_planner",
+        "ring_task_window"
+      ],
+      "n_files": 19,
+      "loc": 4566,
+      "outputs": [
+        "hca_cmp_kv_state",
+        "hca_cmp_score_state",
+        "csa_cmp_kv_state",
+        "csa_cmp_score_state",
+        "csa_inner_kv_state",
+        "csa_inner_score_state",
+        "kv_cache",
+        "cmp_kv",
+        "idx_kv_cache",
+        "idx_kv_scale",
+        "x_next"
+      ],
+      "selection_role": "Scaling triple #1 (deepseek_v4.prefill_layer_ep{N}_csa, 2 NPU)"
+    },
+    {
+      "case_id": "deepseek_v4_flash_mtp.prefill_cp_csa_cp2_pro",
+      "stem": "deepseek_v4_flash_mtp.prefill_cp_csa_cp2",
+      "variant": "pro",
+      "granularity": "subgraph-level",
+      "device_count": 2,
+      "operator_categories": [
+        "matmul",
+        "attention",
+        "normalization",
+        "selection",
+        "indexing",
+        "communication"
+      ],
+      "latency_ms": 89.018,
+      "n_editable_opts": 3,
+      "editable_options": [
+        "analyze_auto_scopes_for_deps",
+        "memory_planner",
+        "ring_task_window"
+      ],
+      "n_files": 10,
+      "loc": 2361,
+      "outputs": [
+        "compress_state",
+        "inner_compress_state",
+        "kv_cache",
+        "cmp_kv",
+        "idx_kv_cache",
+        "idx_kv_scale",
+        "x_out"
+      ],
+      "selection_role": "Scaling triple #2 (deepseek_v4_flash_mtp.prefill_cp_csa_cp{N}, 2 NPU)"
+    },
+    {
+      "case_id": "deepseek_v4.prefill_moe_ep2_pro",
+      "stem": "deepseek_v4.prefill_moe_ep2",
+      "variant": "pro",
+      "granularity": "subgraph-level",
+      "device_count": 2,
+      "operator_categories": [
+        "matmul",
+        "selection",
+        "elementwise",
+        "indexing",
+        "communication"
+      ],
+      "latency_ms": 10.827,
+      "n_editable_opts": 3,
+      "editable_options": [
+        "analyze_auto_scopes_for_deps",
+        "memory_planner",
+        "ring_task_window"
+      ],
+      "n_files": 7,
+      "loc": 804,
+      "outputs": [
+        "x_next"
+      ],
+      "selection_role": "Scaling triple #3 (deepseek_v4.prefill_moe_ep{N}, 2 NPU)"
+    },
+    {
+      "case_id": "deepseek_v4_flash_dspark.lm_head_pro",
+      "stem": "deepseek_v4_flash_dspark.lm_head",
+      "variant": "pro",
+      "granularity": "subgraph-level",
+      "device_count": 2,
+      "operator_categories": [
+        "matmul",
+        "selection",
+        "communication"
+      ],
+      "latency_ms": 6.934,
+      "n_editable_opts": 3,
+      "editable_options": [
+        "analyze_auto_scopes_for_deps",
+        "memory_planner",
+        "ring_task_window"
+      ],
+      "n_files": 1,
+      "loc": 354,
+      "outputs": [
+        "logits",
+        "sampled_ids"
+      ],
+      "selection_role": "Mandatory token/logits subgraph (2 NPU)"
+    },
+    {
+      "case_id": "deepseek_v4_flash_mtp.prefill_cp_csa_cp4_pro",
+      "stem": "deepseek_v4_flash_mtp.prefill_cp_csa_cp4",
+      "variant": "pro",
+      "granularity": "subgraph-level",
+      "device_count": 4,
+      "operator_categories": [
+        "matmul",
+        "attention",
+        "normalization",
+        "selection",
+        "indexing",
+        "communication"
+      ],
+      "latency_ms": 36.899,
+      "n_editable_opts": 3,
+      "editable_options": [
+        "analyze_auto_scopes_for_deps",
+        "memory_planner",
+        "ring_task_window"
+      ],
+      "n_files": 11,
+      "loc": 2369,
+      "outputs": [
+        "compress_state",
+        "inner_compress_state",
+        "kv_cache",
+        "cmp_kv",
+        "idx_kv_cache",
+        "idx_kv_scale",
+        "x_out"
+      ],
+      "selection_role": "Scaling triple #2 (deepseek_v4_flash_mtp.prefill_cp_csa_cp{N}, 4 NPU)"
+    },
+    {
+      "case_id": "deepseek_v4.moe_ep_ep4_pro",
+      "stem": "deepseek_v4.moe_ep_ep4",
+      "variant": "pro",
+      "granularity": "subgraph-level",
+      "device_count": 4,
+      "operator_categories": [
+        "matmul",
+        "normalization",
+        "selection",
+        "elementwise",
+        "indexing",
+        "communication"
+      ],
+      "latency_ms": 13.516,
+      "n_editable_opts": 3,
+      "editable_options": [
+        "analyze_auto_scopes_for_deps",
+        "memory_planner",
+        "ring_task_window"
+      ],
+      "n_files": 8,
+      "loc": 809,
+      "outputs": [
+        "x_next"
+      ],
+      "selection_role": "Top-priority subgraph 4 NPU slot"
+    },
+    {
+      "case_id": "deepseek_v4_flash_mtp.prefill_cp_swa_cp4_pro",
+      "stem": "deepseek_v4_flash_mtp.prefill_cp_swa_cp4",
+      "variant": "pro",
+      "granularity": "subgraph-level",
+      "device_count": 4,
+      "operator_categories": [
+        "matmul",
+        "attention",
+        "normalization",
+        "indexing"
+      ],
+      "latency_ms": 41.558,
+      "n_editable_opts": 3,
+      "editable_options": [
+        "analyze_auto_scopes_for_deps",
+        "memory_planner",
+        "ring_task_window"
+      ],
+      "n_files": 7,
+      "loc": 1025,
+      "outputs": [
+        "x_out",
+        "kv_cache"
+      ],
+      "selection_role": "Top-priority subgraph 4 NPU slot"
+    },
+    {
+      "case_id": "deepseek_v4.prefill_moe_ep4_pro",
+      "stem": "deepseek_v4.prefill_moe_ep4",
+      "variant": "pro",
+      "granularity": "subgraph-level",
+      "device_count": 4,
+      "operator_categories": [
+        "matmul",
+        "selection",
+        "elementwise",
+        "indexing",
+        "communication"
+      ],
+      "latency_ms": 11.622,
+      "n_editable_opts": 3,
+      "editable_options": [
+        "analyze_auto_scopes_for_deps",
+        "memory_planner",
+        "ring_task_window"
+      ],
+      "n_files": 7,
+      "loc": 804,
+      "outputs": [
+        "x_next"
+      ],
+      "selection_role": "Scaling triple #3 (deepseek_v4.prefill_moe_ep{N}, 4 NPU)"
+    },
+    {
+      "case_id": "deepseek_v4.prefill_layer_ep4_csa_flash",
+      "stem": "deepseek_v4.prefill_layer_ep4_csa",
+      "variant": "flash",
+      "granularity": "subgraph-level",
+      "device_count": 4,
+      "operator_categories": [
+        "matmul",
+        "attention",
+        "normalization",
+        "selection",
+        "elementwise",
+        "indexing",
+        "communication"
+      ],
+      "latency_ms": 112.295,
+      "n_editable_opts": 3,
+      "editable_options": [
+        "analyze_auto_scopes_for_deps",
+        "memory_planner",
+        "ring_task_window"
+      ],
+      "n_files": 19,
+      "loc": 4609,
+      "outputs": [
+        "hca_cmp_kv_state",
+        "hca_cmp_score_state",
+        "csa_cmp_kv_state",
+        "csa_cmp_score_state",
+        "csa_inner_kv_state",
+        "csa_inner_score_state",
+        "kv_cache",
+        "cmp_kv",
+        "idx_kv_cache",
+        "idx_kv_scale",
+        "x_next"
+      ],
+      "selection_role": "Scaling triple #1 (deepseek_v4.prefill_layer_ep{N}_csa, 4 NPU)"
+    },
+    {
+      "case_id": "deepseek_v4_flash_mtp.prefill_cp_csa_cp8_pro",
+      "stem": "deepseek_v4_flash_mtp.prefill_cp_csa_cp8",
+      "variant": "pro",
+      "granularity": "subgraph-level",
+      "device_count": 8,
+      "operator_categories": [
+        "matmul",
+        "attention",
+        "normalization",
+        "selection",
+        "indexing",
+        "communication"
+      ],
+      "latency_ms": 39.695,
+      "n_editable_opts": 3,
+      "editable_options": [
+        "analyze_auto_scopes_for_deps",
+        "memory_planner",
+        "ring_task_window"
+      ],
+      "n_files": 11,
+      "loc": 2323,
+      "outputs": [
+        "compress_state",
+        "inner_compress_state",
+        "kv_cache",
+        "cmp_kv",
+        "idx_kv_cache",
+        "idx_kv_scale",
+        "x_out"
+      ],
+      "selection_role": "Scaling triple #2 (deepseek_v4_flash_mtp.prefill_cp_csa_cp{N}, 8 NPU)"
+    },
+    {
+      "case_id": "deepseek_v4.prefill_moe_ep8_pro",
+      "stem": "deepseek_v4.prefill_moe_ep8",
+      "variant": "pro",
+      "granularity": "subgraph-level",
+      "device_count": 8,
+      "operator_categories": [
+        "matmul",
+        "selection",
+        "elementwise",
+        "indexing",
+        "communication"
+      ],
+      "latency_ms": 10.381,
+      "n_editable_opts": 3,
+      "editable_options": [
+        "analyze_auto_scopes_for_deps",
+        "memory_planner",
+        "ring_task_window"
+      ],
+      "n_files": 7,
+      "loc": 806,
+      "outputs": [
+        "x_next"
+      ],
+      "selection_role": "Scaling triple #3 (deepseek_v4.prefill_moe_ep{N}, 8 NPU)"
+    },
+    {
+      "case_id": "deepseek_v4.prefill_layer_ep8_csa_flash",
+      "stem": "deepseek_v4.prefill_layer_ep8_csa",
+      "variant": "flash",
+      "granularity": "subgraph-level",
+      "device_count": 8,
+      "operator_categories": [
+        "matmul",
+        "attention",
+        "normalization",
+        "selection",
+        "elementwise",
+        "indexing",
+        "communication"
+      ],
+      "latency_ms": 106.748,
+      "n_editable_opts": 3,
+      "editable_options": [
+        "analyze_auto_scopes_for_deps",
+        "memory_planner",
+        "ring_task_window"
+      ],
+      "n_files": 19,
+      "loc": 4099,
+      "outputs": [
+        "hca_cmp_kv_state",
+        "hca_cmp_score_state",
+        "csa_cmp_kv_state",
+        "csa_cmp_score_state",
+        "csa_inner_kv_state",
+        "csa_inner_score_state",
+        "kv_cache",
+        "cmp_kv",
+        "idx_kv_cache",
+        "idx_kv_scale",
+        "x_next"
+      ],
+      "selection_role": "Scaling triple #1 (deepseek_v4.prefill_layer_ep{N}_csa, 8 NPU)"
+    },
+    {
+      "case_id": "deepseek_v4.prefill_layer_ep8_swa_flash",
+      "stem": "deepseek_v4.prefill_layer_ep8_swa",
+      "variant": "flash",
+      "granularity": "subgraph-level",
+      "device_count": 8,
+      "operator_categories": [
+        "matmul",
+        "attention",
+        "normalization",
+        "selection",
+        "elementwise",
+        "indexing",
+        "communication"
+      ],
+      "latency_ms": 97.277,
+      "n_editable_opts": 3,
+      "editable_options": [
+        "analyze_auto_scopes_for_deps",
+        "memory_planner",
+        "ring_task_window"
+      ],
+      "n_files": 19,
+      "loc": 4058,
+      "outputs": [
+        "x_next",
+        "kv_cache",
+        "hca_cmp_kv_state",
+        "hca_cmp_score_state",
+        "csa_cmp_kv_state",
+        "csa_cmp_score_state",
+        "csa_inner_kv_state",
+        "csa_inner_score_state",
+        "cmp_kv",
+        "idx_kv_cache",
+        "idx_kv_scale"
+      ],
+      "selection_role": "Top-priority subgraph 8 NPU slot"
+    },
+    {
+      "case_id": "deepseek_v4.prefill_layer_ep8_hca_flash",
+      "stem": "deepseek_v4.prefill_layer_ep8_hca",
+      "variant": "flash",
+      "granularity": "subgraph-level",
+      "device_count": 8,
+      "operator_categories": [
+        "matmul",
+        "attention",
+        "normalization",
+        "selection",
+        "elementwise",
+        "indexing",
+        "communication"
+      ],
+      "latency_ms": 94.141,
+      "n_editable_opts": 3,
+      "editable_options": [
+        "analyze_auto_scopes_for_deps",
+        "memory_planner",
+        "ring_task_window"
+      ],
+      "n_files": 19,
+      "loc": 4058,
+      "outputs": [
+        "x_next",
+        "hca_cmp_kv_state",
+        "hca_cmp_score_state",
+        "csa_cmp_kv_state",
+        "csa_cmp_score_state",
+        "csa_inner_kv_state",
+        "csa_inner_score_state",
+        "kv_cache",
+        "cmp_kv",
+        "idx_kv_cache",
+        "idx_kv_scale"
+      ],
+      "selection_role": "Top-priority subgraph 8 NPU slot"
+    },
+    {
+      "case_id": "qwen3_14b.prefill_fwd",
+      "stem": "qwen3_14b.prefill_fwd",
+      "variant": "base",
+      "granularity": "model-level",
+      "device_count": 1,
+      "operator_categories": [
+        "matmul",
+        "attention",
+        "normalization",
+        "elementwise"
+      ],
+      "latency_ms": 79.115,
+      "n_editable_opts": 4,
+      "editable_options": [
+        "aicpu_thread_num",
+        "analyze_auto_scopes_for_deps",
+        "memory_planner",
+        "ring_task_window"
+      ],
+      "n_files": 2,
+      "loc": 1074,
+      "outputs": [
+        "out"
+      ],
+      "selection_role": "Mandatory model-level (1 NPU)"
+    },
+    {
+      "case_id": "deepseek_v4.synthetic_token_loop_decode_pro",
+      "stem": "deepseek_v4.synthetic_token_loop_decode",
+      "variant": "pro",
+      "granularity": "model-level",
+      "device_count": 2,
+      "operator_categories": [
+        "matmul",
+        "attention",
+        "normalization",
+        "selection",
+        "indexing",
+        "communication"
+      ],
+      "latency_ms": 15.614,
+      "n_editable_opts": 3,
+      "editable_options": [
+        "analyze_auto_scopes_for_deps",
+        "memory_planner",
+        "ring_task_window"
+      ],
+      "n_files": 22,
+      "loc": 3876,
+      "outputs": [
+        "pre_hc_hidden_out",
+        "hidden_out",
+        "logits",
+        "sampled_ids",
+        "kv_cache",
+        "cmp_kv",
+        "hca_compress_state",
+        "csa_compress_state",
+        "csa_inner_compress_state",
+        "idx_kv_cache",
+        "idx_kv_scale"
+      ],
+      "selection_role": "Mandatory model-level (2 NPU + direct logits/sampled_ids)"
+    },
+    {
+      "case_id": "deepseek_v4.synthetic_token_loop_prefill_pro",
+      "stem": "deepseek_v4.synthetic_token_loop_prefill",
+      "variant": "pro",
+      "granularity": "model-level",
+      "device_count": 2,
+      "operator_categories": [
+        "matmul",
+        "attention",
+        "normalization",
+        "selection",
+        "indexing",
+        "communication"
+      ],
+      "latency_ms": 75.247,
+      "n_editable_opts": 3,
+      "editable_options": [
+        "analyze_auto_scopes_for_deps",
+        "memory_planner",
+        "ring_task_window"
+      ],
+      "n_files": 20,
+      "loc": 3441,
+      "outputs": [
+        "pre_hc_hidden_out",
+        "hidden_out",
+        "logits",
+        "sampled_ids",
+        "kv_cache",
+        "cmp_kv",
+        "hca_compress_state",
+        "csa_compress_state",
+        "csa_inner_compress_state",
+        "idx_kv_cache",
+        "idx_kv_scale"
+      ],
+      "selection_role": "Mandatory model-level (2 NPU + direct logits/sampled_ids)"
+    },
+    {
+      "case_id": "deepseek_v4_flash_dspark.dspark_prefill_pro",
+      "stem": "deepseek_v4_flash_dspark.dspark_prefill",
+      "variant": "pro",
+      "granularity": "model-level",
+      "device_count": 2,
+      "operator_categories": [
+        "matmul",
+        "attention",
+        "normalization",
+        "selection",
+        "indexing",
+        "communication"
+      ],
+      "latency_ms": 99.42,
+      "n_editable_opts": 3,
+      "editable_options": [
+        "analyze_auto_scopes_for_deps",
+        "memory_planner",
+        "ring_task_window"
+      ],
+      "n_files": 14,
+      "loc": 3694,
+      "outputs": [
+        "initial_hidden",
+        "intermediate_hidden",
+        "kv_caches",
+        "head_hidden"
+      ],
+      "selection_role": "Mandatory model-level (2 NPU)"
+    },
+    {
+      "case_id": "deepseek_v4_flash_dspark.dspark_drafter_pro",
+      "stem": "deepseek_v4_flash_dspark.dspark_drafter",
+      "variant": "pro",
+      "granularity": "model-level",
+      "device_count": 2,
+      "operator_categories": [
+        "matmul",
+        "attention",
+        "normalization",
+        "selection",
+        "indexing",
+        "communication"
+      ],
+      "latency_ms": 36.589,
+      "n_editable_opts": 3,
+      "editable_options": [
+        "analyze_auto_scopes_for_deps",
+        "memory_planner",
+        "ring_task_window"
+      ],
+      "n_files": 14,
+      "loc": 2983,
+      "outputs": [
+        "initial_hidden",
+        "intermediate_hidden",
+        "kv_caches",
+        "head_hidden"
+      ],
+      "selection_role": "Mandatory model-level (2 NPU)"
+    }
+  ]
+}
