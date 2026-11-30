@@ -1,0 +1,14 @@
+# Perfetto treatment for the gated, single-Case Task 9 feasibility pilot.
+# Verified 2026-11-20: Case seed Candidate SHA-256 is d4c5c56e4e7392ffe36a301d247b2379abf70ca5c7e02ed81b7f0893af0ac236.
+case: deepseek_v4.sparse_attn_flash
+mode: basic_wiki-perfetto
+optimizer:
+  id: basic_wiki_perfetto_pilot_perfetto
+  backend: pi
+  profile: default
+output:
+  runs_root: ../../../runs
+  snapshots_root: ../../../snapshots
+budget:
+  max_hardware_actions: 2
+  finish_actions: 1

@@ -121,7 +121,6 @@ class ProfileArchive:
                 raise ProfileRefError("artifact index contains a duplicate path")
             self._entries[rel] = entry
 
-        attempt_id = event.get("attempt_id")
         manifest_path = self.root / "protection" / "manifest.json"
         manifest = _read_json(manifest_path, "protection manifest")
         roots = manifest.get("roots")
@@ -133,7 +132,7 @@ class ProfileArchive:
             entry = entries.get("") if isinstance(entries, dict) else None
             if not isinstance(entry, dict) or entry.get("kind") != "file" or _sha256_file(protected_path) != entry.get("sha256"):
                 raise ProfileRefError(f"protected {root_name} identity does not match its manifest")
-        root_record = roots.get(f"action_artifacts_{attempt_id}")
+        root_record = roots.get(f"action_artifacts_{ref.event_seq}")
         if not isinstance(root_record, dict):
             raise ProfileRefError("protection manifest has an invalid artifact root")
         self._protected_entries = root_record.get("entries", {})

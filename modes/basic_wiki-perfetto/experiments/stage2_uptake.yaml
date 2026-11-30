@@ -1,0 +1,13 @@
+# Single authorized Stage 2 uptake trial. Verified seed: d4c5c56e4e7392ffe36a301d247b2379abf70ca5c7e02ed81b7f0893af0ac236.
+case: deepseek_v4.sparse_attn_flash
+mode: basic_wiki-perfetto
+optimizer:
+  id: basic_wiki_perfetto_stage2_uptake_20261120
+  backend: pi
+  profile: default
+output:
+  runs_root: ../../../runs
+  snapshots_root: ../../../snapshots
+budget:
+  max_hardware_actions: 2
+  finish_actions: 1

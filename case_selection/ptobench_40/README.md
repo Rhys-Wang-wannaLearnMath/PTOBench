@@ -16,7 +16,8 @@
 - `cases.csv`：标准 4 列选样清单（`case_id,granularity,operator_categories,device_count`）；
 - `cases_detailed.csv`：扩展明细表（含基线延迟、代码规模、可调项数、输出张量与入选角色）；
 - `selection_manifest.json`：全库 311 vs. `PTOBench-40` 的完整汇总统计与约束校验结果；
-- `README.md`：选样规则、统计对照、三元组说明与逐条入选理由。
+- `README.md`：选样规则、统计对照、三元组说明与逐条入选理由；
+- `EXPERIMENTS.md`：正式实验安排（模型、Mode 与运行矩阵）。
 
 ### 3. 选样依据的只读权威数据源
 

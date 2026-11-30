@@ -1,0 +1,16 @@
+# Follow-up to the one-Profile image-read smoke. The unchanged Candidate
+# Evaluate creates the Snapshot required by the separately configured Finish.
+case: deepseek_v4.sparse_attn_flash
+mode: basic_wiki-perfetto
+optimizer:
+  id: stage3_perfetto_image_read_finish_uptake
+  backend: pi
+  profile: default
+method_options:
+  image_read_finish_smoke: true
+output:
+  runs_root: ../../../../runs
+  snapshots_root: ../../../../snapshots
+budget:
+  max_hardware_actions: 2
+  finish_actions: 1

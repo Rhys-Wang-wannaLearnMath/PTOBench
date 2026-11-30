@@ -1,0 +1,120 @@
+{
+  "schema_version": 1,
+  "specifications": [
+    {
+      "name": "render_swimlane",
+      "label": "render_swimlane",
+      "description": "Render one selected trace as an overview or bounded time-window PNG using the official local Perfetto UI. The response and sidecar label the view as overview or focus; a default-size focus view includes a hint to request 1920x1080 when dense labels need more room. For multi-trace Profiles, omit trace_scope once to receive the first shared scope catalog page, then choose an explicit scope. Catalog replies include catalog_offset, catalog_total, catalog_page_size, and a Profile/Candidate-bound catalog_cursor for the next page; pass the cursor to either tool to continue discovery. Returns Profile/Candidate/scope/Trace identity, a bounded track inventory, per-track resolution states, the SQL-to-UI track mapping, highlight query identity, image path, and metadata sidecar. Use track_ids to select decimal SQL track IDs exactly or to disambiguate duplicate names. Highlight SQL that returns track_id also selects those exact IDs. The pinned UI can group SQL IDs into one displayed track; track_ui_mapping reports the UI identity, expanded state, and viewport visibility. Rendered PNG/sidecar output is capped at 128 files and 64 MiB per workspace; reaching either limit rejects new renders without deleting existing images. Use Pi read.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "profile": {
+            "type": "string",
+            "description": "Optional current-Session Profile event ID (session_id:event_seq)."
+          },
+          "start_ns": {
+            "type": "integer",
+            "description": "Optional absolute trace timestamp in PerfettoSQL nanoseconds; provide with end_ns."
+          },
+          "end_ns": {
+            "type": "integer",
+            "description": "Optional absolute trace timestamp in PerfettoSQL nanoseconds; provide with start_ns."
+          },
+          "trace_scope": {
+            "type": "string",
+            "description": "Optional converter-produced trace scope identity."
+          },
+          "catalog_cursor": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024,
+            "description": "Optional Profile/Candidate-bound cursor returned by a scope catalog page; pass it alone to receive the next page."
+          },
+          "tracks": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 32,
+            "description": "Optional track names to expand. Unique exact or single approximate inventory matches are resolved to SQL track IDs before UI selection; duplicate exact names or overlapping non-exact matches are ambiguous. Use track_ids to disambiguate duplicate names."
+          },
+          "highlight_sql": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 65536,
+            "description": "Optional read-only SELECT with a final LIMIT from 1 to 1000, returning ts, dur, and name for the official SQL Debug Slice Track. If it also returns track_id, up to 32 unique IDs are mapped to visible UI tracks."
+          },
+          "viewport_width": {
+            "type": "integer",
+            "minimum": 1280,
+            "maximum": 1920,
+            "default": 1280,
+            "description": "Optional screenshot width in pixels. Increase to 1920 for a focused dense trace when labels need more room."
+          },
+          "viewport_height": {
+            "type": "integer",
+            "minimum": 720,
+            "maximum": 1080,
+            "default": 720,
+            "description": "Optional screenshot height in pixels. Increase to 1080 for a focused dense trace when lanes need more vertical room."
+          },
+          "track_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[0-9]{1,19}$",
+              "maxLength": 19
+            },
+            "maxItems": 32,
+            "description": "Optional decimal SQL track IDs from perfetto_query results. Selects the exact track identity and can disambiguate duplicate names."
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "perfetto_query",
+      "label": "perfetto_query",
+      "description": "Run one bounded read-only PerfettoSQL statement against the selected Profile's cached Trace Processor session. For multi-trace Profiles, omit trace_scope once to receive the first shared scope catalog page, then choose an explicit scope. Catalog replies include catalog_offset, catalog_total, catalog_page_size, and a Profile/Candidate-bound catalog_cursor for the next page; pass the cursor to either tool to continue discovery. Returns Profile/Candidate/scope/Trace identity, query digest, status, observed window, observed_window_warnings, bounds, truncation reasons, query_elapsed_ms, and serialized response_bytes. Rows with missing or negative durations are bounded at their timestamp; warnings identify these rows.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "profile": {
+            "type": "string",
+            "description": "Optional current-Session Profile event ID (session_id:event_seq)."
+          },
+          "sql": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 65536,
+            "description": "One supported bounded PerfettoSQL statement."
+          },
+          "row_limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000,
+            "description": "Maximum returned rows; defaults to 100."
+          },
+          "trace_scope": {
+            "type": "string",
+            "description": "Optional converter-produced trace scope identity."
+          },
+          "catalog_cursor": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024,
+            "description": "Optional Profile/Candidate-bound cursor returned by a scope catalog page; pass it alone to receive the next page."
+          }
+        },
+        "required": [
+          "sql"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ],
+  "routing": {
+    "render_swimlane": "render_swimlane",
+    "perfetto_query": "perfetto_query"
+  }
+}

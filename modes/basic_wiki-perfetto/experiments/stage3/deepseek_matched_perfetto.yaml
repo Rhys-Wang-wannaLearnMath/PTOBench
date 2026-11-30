@@ -1,0 +1,14 @@
+# Single-pair Stage 3 Perfetto treatment. Uses the Mode-local .env and the
+# same Case, default Pi profile, hardware-action allowance and output roots.
+case: deepseek_v4.sparse_attn_flash
+mode: basic_wiki-perfetto
+optimizer:
+  id: stage3_deepseek_matched_perfetto
+  backend: pi
+  profile: default
+output:
+  runs_root: ../../../../runs
+  snapshots_root: ../../../../snapshots
+budget:
+  max_hardware_actions: 2
+  finish_actions: 1

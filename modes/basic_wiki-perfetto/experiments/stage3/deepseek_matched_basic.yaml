@@ -1,0 +1,14 @@
+# Single-pair Stage 3 control. Basic and Perfetto arms share Case, default
+# Pi profile, hardware-action allowance and independent output roots.
+case: deepseek_v4.sparse_attn_flash
+mode: basic
+optimizer:
+  id: stage3_deepseek_matched_basic
+  backend: pi
+  profile: default
+output:
+  runs_root: ../../../../runs
+  snapshots_root: ../../../../snapshots
+budget:
+  max_hardware_actions: 2
+  finish_actions: 1
