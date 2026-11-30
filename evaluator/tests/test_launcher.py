@@ -235,6 +235,13 @@ class LauncherTests(ActionTestBase):
             if pipe is not None:
                 pipe.close()
 
+    def test_launcher_failure_detail_preserves_cause_and_redacts_credentials(self):
+        failure = RuntimeError('failed using token-value')
+
+        detail = launcher_runner._failure_detail(failure, {'API_TOKEN': 'token-value'})
+
+        self.assertEqual(detail, {'type': 'RuntimeError', 'message': 'failed using [REDACTED]'})
+
     def result(self, process):
         out,err=process.communicate(timeout=45)
         value=json.loads(out.decode().splitlines()[-1])
@@ -774,6 +781,8 @@ print(json.dumps(response))
         self.assertEqual(p.returncode,5,value)
         self.assertEqual(value['error_code'],'infrastructure_error')
         self.assertFalse((root/'final_result.json').exists())
+        launcher_record=json.loads((root/'launcher_result.json').read_text())
+        self.assertEqual(launcher_record['failure_detail']['type'], 'InfrastructureError')
         self.assertIsNone(session.process_identity(evaluator['pid']))
         self.assertIsNone(session.process_identity(int(child.read_text())))
         self.assertEqual(len(self.calls()),2)

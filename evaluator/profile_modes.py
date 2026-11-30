@@ -105,7 +105,7 @@ def validate_artifacts(build_dir, mode):
     patterns = {
         'runtime': (),
         'hardware': ('pmu.csv',),
-        'compile': ('pipeline_profile.json', 'perf_hints.log'),
+        'compile': ('pipeline_profile.json',),
     }
     try:
         required = patterns[mode]
@@ -130,6 +130,9 @@ def validate_artifacts(build_dir, mode):
         if pattern != 'perf_hints.log' and any(not path.stat().st_size for path in paths):
             raise RuntimeError(f'diagnostic capture incomplete: {pattern} empty')
         present.extend(str(path.relative_to(build)) for path in paths)
+    if mode == 'compile':
+        present.extend(str(path.relative_to(build))
+                       for path in sorted(build.rglob('perf_hints.log')))
     if mode == 'compile' and not (
         list(build.rglob('memory_after_AllocateMemoryAddr.txt'))
         or list(build.rglob('*_after_AllocateMemoryAddr.py'))

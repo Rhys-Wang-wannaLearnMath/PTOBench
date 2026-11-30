@@ -66,7 +66,10 @@ reservation consumes no finish action.
 
 One S1 commit publishes the finish event, Session terminal status/time, cleared
 active action, protected complete Evaluator bytes in `final/authority_result.json`,
-and `final_result.json`. Failure raw bytes are diagnostic evidence and cannot
+and `final_result.json`. After a successful commit, finalization runs one
+best-effort Combined Profile on a separate Candidate copy under `final/profile/`.
+Its result and logs are diagnostic only; profile failure cannot change the
+committed finish result. A failed finish skips this Profile. Failure raw bytes are diagnostic evidence and cannot
 supply verified values. No final exploration Snapshot is created. The final
 result includes identity/close reason, selected event/hash, policy/reason and
 complete observation provenance, both usage counters, finish event sequence,

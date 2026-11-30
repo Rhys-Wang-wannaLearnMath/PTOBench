@@ -1,5 +1,6 @@
 import asyncio
 import grp
+import json
 import os
 from pathlib import Path
 import stat
@@ -20,7 +21,7 @@ class SharedSocketTests(unittest.TestCase):
                 path = Path(temporary) / 'api.sock'
                 with patch.dict(os.environ, {'PTOBENCH_UPSTREAM_API_KEY': 'fixture-secret'}):
                     server = asyncio.create_task(network_proxy.serve_api(
-                        path, 'https://example.invalid/v1', 'openai-responses'))
+                        path, 'https://example.invalid/v1', 'openai-responses', 'test-model'))
                     try:
                         for _ in range(100):
                             if path.exists():
@@ -67,6 +68,55 @@ class ChunkedRequestLimitTests(unittest.TestCase):
         with patch.object(ModelAPIGateway, 'MAX_BODY', 8):
             with self.assertRaisesRegex(ValueError, 'HTTP body too large'):
                 asyncio.run(ModelAPIGateway._request_body(Reader(), headers))
+
+
+class ResponseHeaderTimeoutTests(unittest.TestCase):
+    def test_response_header_timeouts_match_model_class(self):
+        self.assertEqual(ModelAPIGateway.DEFAULT_RESPONSE_HEADER_TIMEOUT, 30)
+        self.assertEqual(ModelAPIGateway.GPT_RESPONSE_HEADER_TIMEOUT, 90)
+
+    def send_delayed_response(self, model):
+        async def check():
+            async def delayed_upstream(reader, writer):
+                try:
+                    while await reader.readline() != b'\r\n':
+                        pass
+                    await asyncio.sleep(.05)
+                    writer.write(b'HTTP/1.1 200 OK\r\nContent-Length: 2\r\n'
+                                 b'Connection: close\r\n\r\nOK')
+                    await writer.drain()
+                except (ConnectionError, asyncio.CancelledError):
+                    pass
+                finally:
+                    writer.close()
+
+            upstream = await asyncio.start_server(delayed_upstream, '127.0.0.1', 0)
+            gateway = ModelAPIGateway(f'http://127.0.0.1:{upstream.sockets[0].getsockname()[1]}/v1',
+                                      'openai-responses', 'fixture-key', model)
+            server = await asyncio.start_server(gateway.handle, '127.0.0.1', 0)
+            reader, writer = await asyncio.open_connection('127.0.0.1', server.sockets[0].getsockname()[1])
+            body = json.dumps({'model': model}).encode()
+            writer.write((f'POST /v1/responses HTTP/1.1\r\nHost: localhost\r\n'
+                          f'Content-Length: {len(body)}\r\nConnection: close\r\n\r\n').encode() + body)
+            await writer.drain()
+            response = await reader.readuntil(b'\r\n\r\n')
+            writer.close()
+            await writer.wait_closed()
+            server.close()
+            upstream.close()
+            await server.wait_closed()
+            await upstream.wait_closed()
+            return response.split(b'\r\n', 1)[0]
+
+        with patch.object(ModelAPIGateway, 'DEFAULT_RESPONSE_HEADER_TIMEOUT', .01, create=True), \
+             patch.object(ModelAPIGateway, 'GPT_RESPONSE_HEADER_TIMEOUT', .2, create=True):
+            return asyncio.run(check())
+
+    def test_gpt_waits_longer_for_upstream_response_headers(self):
+        self.assertEqual(self.send_delayed_response('gpt-6.1-sol'), b'HTTP/1.1 200 OK')
+
+    def test_other_models_keep_shorter_upstream_response_header_wait(self):
+        self.assertEqual(self.send_delayed_response('deepseek-flash'), b'HTTP/1.1 502 Bad Gateway')
 
 
 if __name__ == '__main__':

@@ -88,8 +88,10 @@ class ModelAPIGateway:
     """Forward only model inference requests and add the host-held credential."""
     MAX_HEADER = 64 * 1024
     MAX_BODY = 256 * 1024 * 1024
+    DEFAULT_RESPONSE_HEADER_TIMEOUT = 30
+    GPT_RESPONSE_HEADER_TIMEOUT = 90
 
-    def __init__(self, base_url, api, api_key):
+    def __init__(self, base_url, api, api_key, model):
         parsed = urlsplit(base_url)
         if (parsed.scheme not in ('http', 'https') or not parsed.hostname
                 or parsed.username or parsed.password or parsed.query or parsed.fragment):
@@ -102,10 +104,13 @@ class ModelAPIGateway:
         suffix = '/responses' if api == 'openai-responses' else '/chat/completions'
         self.paths = {self.prefix + suffix, self.prefix + '/models'}
         self.api, self.api_key = api, api_key
+        self.response_header_timeout = (self.GPT_RESPONSE_HEADER_TIMEOUT
+                                        if model.lower().startswith('gpt-')
+                                        else self.DEFAULT_RESPONSE_HEADER_TIMEOUT)
 
     @staticmethod
-    async def _headers(reader):
-        block = await asyncio.wait_for(reader.readuntil(b'\r\n\r\n'), 15)
+    async def _headers(reader, timeout=15):
+        block = await asyncio.wait_for(reader.readuntil(b'\r\n\r\n'), timeout)
         if len(block) > ModelAPIGateway.MAX_HEADER:
             raise ValueError('HTTP header too large')
         lines = block[:-4].split(b'\r\n')
@@ -183,7 +188,8 @@ class ModelAPIGateway:
             upstream_writer.write((f'{method} {path} {version}\r\n'.encode('latin-1')
                                    + b'\r\n'.join(kept) + b'\r\n\r\n' + body))
             await upstream_writer.drain()
-            response_line, response_headers = await self._headers(upstream_reader)
+            response_line, response_headers = await self._headers(
+                upstream_reader, self.response_header_timeout)
             client_writer.write(response_line + b'\r\n'
                                 + b'\r\n'.join(line for _, line in response_headers)
                                 + b'\r\n\r\n')
@@ -217,7 +223,7 @@ async def serve(socket_path, host, port):
         await server.serve_forever()
 
 
-async def serve_api(socket_path, base_url, api):
+async def serve_api(socket_path, base_url, api, model):
     api_key = os.environ.get('PTOBENCH_UPSTREAM_API_KEY')
     if not api_key:
         raise RuntimeError('model API credential is unavailable')
@@ -228,7 +234,7 @@ async def serve_api(socket_path, base_url, api):
     except FileNotFoundError:
         pass
     server = await asyncio.start_unix_server(
-        ModelAPIGateway(base_url, api, api_key).handle, path=path)
+        ModelAPIGateway(base_url, api, api_key, model).handle, path=path)
     import isolation
     isolation._agent_shared_socket(path)
     async with server:
@@ -282,6 +288,7 @@ def main():
     api_proxy.add_argument('--socket', required=True)
     api_proxy.add_argument('--base-url', required=True)
     api_proxy.add_argument('--api', required=True)
+    api_proxy.add_argument('--model', required=True)
     agent = commands.add_parser('agent')
     agent.add_argument('--socket')
     agent.add_argument('--port', type=int, default=18080)
@@ -294,7 +301,7 @@ def main():
         asyncio.run(serve(args.socket, args.host, args.port))
         return 0
     if args.command == 'serve-api':
-        asyncio.run(serve_api(args.socket, args.base_url, args.api))
+        asyncio.run(serve_api(args.socket, args.base_url, args.api, args.model))
         return 0
     command = args.argv[1:] if args.argv[:1] == ['--'] else args.argv
     if not command:

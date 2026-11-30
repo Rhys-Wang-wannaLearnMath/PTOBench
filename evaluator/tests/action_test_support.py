@@ -165,8 +165,13 @@ class ActionTestBase(SessionTestBase):
         self.addCleanup(lambda: process.kill() if process.poll() is None else None)
         return process
 
-    def calls(self):
-        return [json.loads(line) for line in self.counter.read_text().splitlines()] if self.counter.exists() else []
+    def calls(self, include_final_profile=False):
+        """Count Agent/finish launches; opt in for post-finish diagnostics."""
+        calls = [json.loads(line) for line in self.counter.read_text().splitlines()] if self.counter.exists() else []
+        if include_final_profile:
+            return calls
+        return [call for call in calls if Path(call.get('candidate', '')).parts[-3:]
+                != ('final', 'profile', 'workspace')]
 
     def events(self):
         return [json.loads(line) for line in (self.handle.session_root / 'events.jsonl').read_text().splitlines()]

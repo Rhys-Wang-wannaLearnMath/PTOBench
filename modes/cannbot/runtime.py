@@ -199,6 +199,7 @@ def run_dispatch(config, role, task, *, parent, tool_call_id, forward=False, can
     tool_server = None
     tool_socket_directory = None
     system_prompt_path = None
+    user_prompt_path = None
     try:
         save(directory / 'config.json', {key: value for key, value in config.items() if key != 'config_path'})
         config = load_config(directory / 'config.json')
@@ -212,7 +213,7 @@ def run_dispatch(config, role, task, *, parent, tool_call_id, forward=False, can
         else:
             environment['PTOBENCH_AGENT_PARENT_TOOL_CALL_ID'] = str(tool_call_id)
         (directory / 'prompt.txt').write_text(prompt)
-        state.update(argv=argv, role_path=str(original),
+        state.update(role_path=str(original),
                      role_sha256=hashlib.sha256(original.read_bytes()).hexdigest(),
                      system_path=str(directory / 'system.md'),
                      system_sha256=hashlib.sha256((directory / 'system.md').read_bytes()).hexdigest(),
@@ -226,6 +227,19 @@ def run_dispatch(config, role, task, *, parent, tool_call_id, forward=False, can
             pi_tools.mkdir(parents=True, exist_ok=True, mode=0o750)
             isolation._agent_shared_directory(
                 pi_tools, mode=0o750, group_id=grp.getgrnam('ptobench-share').gr_gid)
+            user_prompt_path = pi_tools / f'{directory.name}-prompt.txt'
+            descriptor = os.open(user_prompt_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL |
+                                 os.O_NOFOLLOW | os.O_CLOEXEC, 0o440)
+            try:
+                with os.fdopen(descriptor, 'wb') as stream:
+                    os.fchown(stream.fileno(), os.getuid(), grp.getgrnam('ptobench-share').gr_gid)
+                    os.fchmod(stream.fileno(), 0o440)
+                    stream.write(prompt.encode('utf-8'))
+            except BaseException:
+                user_prompt_path.unlink(missing_ok=True)
+                user_prompt_path = None
+                raise
+            argv[argv.index(prompt)] = '@/ptobench/pi-tools/' + user_prompt_path.name
             system_prompt_path = pi_tools / f'{directory.name}-system.md'
             descriptor = os.open(system_prompt_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL |
                                  os.O_NOFOLLOW | os.O_CLOEXEC, 0o440)
@@ -251,6 +265,8 @@ def run_dispatch(config, role, task, *, parent, tool_call_id, forward=False, can
                 cann_bot_socket=tool_socket, backend=config['profile']['backend'],
             )
         # Inherit Launcher's process group: no detached child or fresh budget.
+        state['argv'] = argv
+        save(directory / 'dispatch.json', state)
         process = subprocess.Popen(argv, cwd=config['workspace'], env=environment, shell=False,
                                    stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         from session import process_identity
@@ -308,6 +324,8 @@ def run_dispatch(config, role, task, *, parent, tool_call_id, forward=False, can
             tool_socket_directory.cleanup()
         if system_prompt_path is not None:
             system_prompt_path.unlink(missing_ok=True)
+        if user_prompt_path is not None:
+            user_prompt_path.unlink(missing_ok=True)
     result = {'dispatch_id': directory.name, 'exit_code': exit_code, 'answer': answer,
               'error': error, 'cancelled': cancelled}
     result['is_error'] = cancelled or error is not None or exit_code != 0 or answer is None
