@@ -1,0 +1,55 @@
+{
+  "schema_version": 1,
+  "scenarios": {
+    "pass": {
+      "status": "PASS",
+      "error_code": null,
+      "exit_code": 0,
+      "correctness": "PASS",
+      "integrity_passed": true,
+      "latency_us": 10.0,
+      "remaining_hardware_actions": 3,
+      "message": null
+    },
+    "failure": {
+      "status": "FAIL",
+      "error_code": "action_failed",
+      "exit_code": 1,
+      "correctness": "FAIL",
+      "integrity_passed": true,
+      "latency_us": null,
+      "remaining_hardware_actions": 2,
+      "message": "fake action failed"
+    },
+    "rejected": {
+      "status": "REJECTED",
+      "error_code": "budget_exceeded",
+      "exit_code": 3,
+      "correctness": null,
+      "integrity_passed": false,
+      "latency_us": null,
+      "remaining_hardware_actions": 0,
+      "message": "fake budget exhausted"
+    },
+    "interrupted": {
+      "status": "FAIL",
+      "error_code": "interrupted",
+      "exit_code": 130,
+      "correctness": "unavailable",
+      "integrity_passed": true,
+      "latency_us": null,
+      "remaining_hardware_actions": 1,
+      "message": "fake action interrupted"
+    },
+    "malformed": {
+      "status": "FAIL",
+      "error_code": "action_failed",
+      "exit_code": 1,
+      "correctness": "unavailable",
+      "integrity_passed": true,
+      "latency_us": null,
+      "remaining_hardware_actions": 2,
+      "message": "fake action emitted malformed output"
+    }
+  }
+}

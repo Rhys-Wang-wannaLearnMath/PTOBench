@@ -1,0 +1,165 @@
+{
+  "identity": {
+    "run_id": "fixture-run",
+    "session_id": "fixture-session",
+    "case_id": "fixture.case"
+  },
+  "workspaces": {
+    "parent": {
+      "session_id": "fixture-session",
+      "case_id": "fixture.case",
+      "workspace_id": "worker_000",
+      "parent_workspace_id": null,
+      "owner": "host",
+      "round_id": 0
+    },
+    "compute": {
+      "session_id": "fixture-session",
+      "case_id": "fixture.case",
+      "workspace_id": "worker_001",
+      "parent_workspace_id": "worker_000",
+      "owner": "Compute",
+      "round_id": 0
+    },
+    "assembler": {
+      "session_id": "fixture-session",
+      "case_id": "fixture.case",
+      "workspace_id": "worker_004",
+      "parent_workspace_id": "worker_000",
+      "owner": "Assembler",
+      "round_id": 0
+    }
+  },
+  "candidates": {
+    "parent": {
+      "session_id": "fixture-session",
+      "case_id": "fixture.case",
+      "workspace_id": "worker_000",
+      "candidate_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "compute": {
+      "session_id": "fixture-session",
+      "case_id": "fixture.case",
+      "workspace_id": "worker_001",
+      "candidate_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    },
+    "composed": {
+      "session_id": "fixture-session",
+      "case_id": "fixture.case",
+      "workspace_id": "worker_004",
+      "candidate_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+    }
+  },
+  "events": {
+    "parent_profile": {
+      "session_id": "fixture-session",
+      "case_id": "fixture.case",
+      "event_seq": 1,
+      "action": "profile",
+      "state": "completed",
+      "integrity_passed": true,
+      "correctness_status": "not_run",
+      "workspace_id": "worker_000",
+      "candidate_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "mode": "combined"
+    },
+    "compute_evaluate": {
+      "session_id": "fixture-session",
+      "case_id": "fixture.case",
+      "event_seq": 2,
+      "action": "evaluate",
+      "state": "completed",
+      "integrity_passed": true,
+      "correctness_status": "pass",
+      "workspace_id": "worker_001",
+      "candidate_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "mode": "clean"
+    },
+    "composition_evaluate": {
+      "session_id": "fixture-session",
+      "case_id": "fixture.case",
+      "event_seq": 3,
+      "action": "evaluate",
+      "state": "completed",
+      "integrity_passed": true,
+      "correctness_status": "pass",
+      "workspace_id": "worker_004",
+      "candidate_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "mode": "clean"
+    }
+  },
+  "round_plans": {
+    "first": {
+      "schema_version": 1,
+      "run_id": "fixture-run",
+      "session_id": "fixture-session",
+      "case_id": "fixture.case",
+      "round_id": 0,
+      "parent_candidate_ref": {
+        "session_id": "fixture-session",
+        "case_id": "fixture.case",
+        "workspace_id": "worker_000",
+        "candidate_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "problem_statement": "Reduce clean latency while preserving correctness.",
+      "success_criteria": ["Evaluate passes", "clean latency improves"],
+      "selected_tuners": ["Compute", "Dataflow", "Schedule"],
+      "tuner_tasks": {
+        "Compute": {"task": "Inspect compute mapping.", "primary_mechanism": "compute", "secondary_mechanisms": []},
+        "Dataflow": {"task": "Inspect data movement.", "primary_mechanism": "dataflow", "secondary_mechanisms": ["schedule"]},
+        "Schedule": {"task": "Inspect scheduling.", "primary_mechanism": "schedule", "secondary_mechanisms": []}
+      },
+      "allowed_actions": ["tuner_evaluate", "assembler_evaluate"],
+      "profile_policy": {"required": true, "mode": "combined", "parent": true},
+      "challenger_trigger": "Call only for a concrete conflict or evidence gap.",
+      "stop_conditions": ["budget exhausted", "no useful evidence"]
+    },
+    "later_single": {
+      "schema_version": 1,
+      "run_id": "fixture-run",
+      "session_id": "fixture-session",
+      "case_id": "fixture.case",
+      "round_id": 1,
+      "parent_candidate_ref": {
+        "session_id": "fixture-session",
+        "case_id": "fixture.case",
+        "workspace_id": "worker_001",
+        "candidate_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      "problem_statement": "Check one schedule hypothesis.",
+      "success_criteria": ["Evaluate passes"],
+      "selected_tuners": ["Schedule"],
+      "tuner_tasks": {
+        "Schedule": {"task": "Inspect dispatch order.", "primary_mechanism": "schedule", "secondary_mechanisms": []}
+      },
+      "allowed_actions": [],
+      "profile_policy": {"required": true, "mode": "combined", "parent": true},
+      "challenger_trigger": "",
+      "stop_conditions": ["No useful evidence"]
+    },
+    "later_multi": {
+      "schema_version": 1,
+      "run_id": "fixture-run",
+      "session_id": "fixture-session",
+      "case_id": "fixture.case",
+      "round_id": 2,
+      "parent_candidate_ref": {
+        "session_id": "fixture-session",
+        "case_id": "fixture.case",
+        "workspace_id": "worker_001",
+        "candidate_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      "problem_statement": "Compare dataflow and compute hypotheses.",
+      "success_criteria": ["Evaluate passes"],
+      "selected_tuners": ["Dataflow", "Compute"],
+      "tuner_tasks": {
+        "Dataflow": {"task": "Inspect buffering.", "primary_mechanism": "dataflow", "secondary_mechanisms": []},
+        "Compute": {"task": "Inspect core mapping.", "primary_mechanism": "compute", "secondary_mechanisms": ["schedule"]}
+      },
+      "allowed_actions": ["tuner_evaluate"],
+      "profile_policy": {"required": true, "mode": "combined", "parent": true},
+      "challenger_trigger": "",
+      "stop_conditions": ["Budget exhausted"]
+    }
+  }
+}

@@ -1,6 +1,6 @@
 # PTOAnalyzer
 
-> 状态：Stage 4 工具修缮与离线验收已完成。当前对外提供九个只读 Tool（Compute 三个、Dataflow 三个、Schedule 三个），保持角色隔离、全量摘要和来源覆盖。Stage 4 离线回放覆盖 16 份既有 Profile，未新增硬件动作。PTOAnalyzer 是 PTOmni Guidance 的分析模块，不是新的 PTOBench Mode、Profiler 或 LLM Agent。
+> 状态：Stage 6 已完成。当前对外提供九个只读 Tool（Compute 三个、Dataflow 三个、Schedule 三个），保持角色隔离、全量摘要和来源覆盖。Stage 6 使用 59 个可验证 Basic Profile 和 6 个既有 CANNBot 补充 Profile 做离线回放，仅修复真实高基数 Schedule 分页重复计数。没有新增硬件动作。PTOAnalyzer 是 PTOmni Guidance 的分析模块，不是新的 PTOBench Mode、Profiler 或 LLM Agent。
 
 ## 1. 定位
 
@@ -9,7 +9,7 @@ PTOAnalyzer 把一次 PTOBench Profile 的不可变产物整理成可追溯的�
 ```text
 Lead 读取现有共享状态并发布 RoundPlan
   -> 被启用的 Tuner 检查已有 Profile
-  -> 如计划允许，Tuner 经 Runner 请求一次 PTOBench combined profile
+  -> Tuner 可按需经 Runner 对自己的 Candidate 请求 PTOBench combined Profile
   -> Tuner 调用自身专长的 PTOAnalyzer Tools
   -> Tuner 经 Runner 调用 evaluate 验证候选
 ```
@@ -36,7 +36,7 @@ PTOAnalyzer 的工具围绕具体问题组织证据，分别给出可追溯的�
 
 Stage 3 前，PTOAnalyzer 曾按每个 Tuner 三个 Tool 的目标实现九项候选诊断。Stage 3 撤下了没有可计算 overlap 观测的 `pipeline_overlap_check`；Stage 4 增加了基于真实 AllocateMemoryAddr 产物的 `tile_memory_allocation_summary`，当前暴露九个 Tool：Compute 三个、Dataflow 三个、Schedule 三个。Tool 对应一个可复核的问题，而不是一个原始文件或指标。一次 `combined` Profile 供所有工具共用；Tuner 不为每个 Tool 分别采集 Profile，也不必读取整份原始产物。工具按问题返回观测、来源和适用边界，不在内部调用 LLM，也不替 Tuner 决定修改方案。
 
-内部共享受保护归档读取与格式解析；对外只向被启用的 Tuner 提供角色专属工具。当前九项工具均为确定性、只读诊断，以观测、来源覆盖和解释边界呈现事实，不输出工具级性能判决。
+内部共享受保护归档读取与格式解析；对外只向被启用的 Tuner 提供角色专属工具。当前九项工具均为确定性、只读诊断，以观测、来源覆盖和解释边界呈现事实，不输出工具级性能判决。Stage 6 的 12-Case manifest、九工具矩阵、双版本回放和归档哈希证据见 [最终审阅报告](reports/stage6_review.md)。
 
 | Tuner | Tool | 诊断问题 |
 |---|---|---|
@@ -81,7 +81,7 @@ Stage 4 最新离线回放重新核验了 16 份归档、九个工具权限、14
 
 回放结果只用于检查解析覆盖和证据可用性。Profile 不提供 correctness 结果或 Clean Latency；编译提示、PMU 计数、依赖结构和时间跨度都不能单独证明性能瓶颈。PTOmni 的性能判断仍需 `evaluate`，Analyzer 是否改善优化效率需另做受控效用小试。
 
-工具权限按 Tuner 专长预先配置。Lead 只输出 RoundPlan，不持有 PTOAnalyzer、Runner 或 PTOBench Tool；RoundPlan 可以限定 Tuner 可请求的 Profile/evaluate 类型和预算，但不启动动作。被启用的 Tuner 检查已有 Profile；若证据不足且计划允许，可经 Runner 请求一次 `combined` Profile，再调用自己的 Analyzer Tools。跨机制发现写入 Tuner 的 ExperimentResult，由 Lead 在后续计划中决定是否启用相关 Tuner。Assembler 消费 Tuner 的 ExperimentResult 和 PTOBench 验证结果，不负责分发 Analyzer 工具。
+工具权限按 Tuner 专长预先配置。Lead 只输出 RoundPlan，不持有 PTOAnalyzer、Runner 或 PTOBench Tool。每个入选 Tuner 都可随时经 Runner 对自己的 Candidate 请求 `combined` Profile；此能力不由 RoundPlan 开关控制，也不设单 Tuner 次数上限。Profile 仍由 PTOBench Session 的统一硬件动作预算计数。Tuner 检查共享 Parent Profile；如果它自行采集了新 Profile，后续 Analyzer 调用会切换到该 Tuner 自己最新成功的 Profile。跨机制发现写入 Tuner 的 ExperimentResult，由 Lead 在后续计划中决定是否启用相关 Tuner。Assembler 消费 Tuner 的 ExperimentResult 和 PTOBench 验证结果，不负责分发 Analyzer 工具。
 
 每个 Tool 采用同一事实契约：来源覆盖、可复算观测、单位、范围、聚合口径、样本数、来源引用和限制。缺失证据不会填成性能零值；缺失、空文件、不可读文件和格式/记录问题分别在来源覆盖中表达。未经校准不输出严重度、综合分数或预期加速比。Candidate 源码位置只有在当前快照关联经过核实时才显示。
 

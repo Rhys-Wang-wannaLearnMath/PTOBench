@@ -1,0 +1,211 @@
+{
+  "run_state": {
+    "schema_version": 1,
+    "run_id": "fixture-run",
+    "session_id": "fixture-session",
+    "case_ref": {"session_id": "fixture-session", "case_id": "fixture.case"},
+    "current_candidate": {
+      "session_id": "fixture-session",
+      "case_id": "fixture.case",
+      "workspace_id": "worker_000",
+      "candidate_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "best_candidate": {
+      "session_id": "fixture-session",
+      "case_id": "fixture.case",
+      "workspace_id": "worker_000",
+      "candidate_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "round": 0,
+    "round_status": "idle",
+    "stop_status": "continue"
+  },
+  "baseline_events": [
+    {
+      "run_id": "fixture-session",
+      "seq": 1,
+      "action": "fork",
+      "mode": null,
+      "workspace": "worker_000",
+      "content_sha256": null,
+      "exit_code": 0,
+      "error_code": null,
+      "hardware_action": false,
+      "action_started": false,
+      "integrity_passed": true,
+      "result": {},
+      "state": "completed"
+    }
+  ],
+  "committed_events": [
+    {
+      "run_id": "fixture-session",
+      "seq": 2,
+      "action": "profile",
+      "mode": "combined",
+      "workspace": "worker_000",
+      "content_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "exit_code": 0,
+      "error_code": null,
+      "hardware_action": true,
+      "action_started": true,
+      "integrity_passed": true,
+      "correctness_status": "not_run",
+      "result": {},
+      "state": "completed"
+    },
+    {
+      "run_id": "fixture-session",
+      "seq": 3,
+      "action": "evaluate",
+      "mode": "clean",
+      "workspace": "worker_001",
+      "content_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "exit_code": 0,
+      "error_code": null,
+      "hardware_action": true,
+      "action_started": true,
+      "integrity_passed": true,
+      "correctness_status": "pass",
+      "result": {},
+      "state": "completed"
+    }
+  ],
+  "round_plan": {
+    "schema_version": 1,
+    "run_id": "fixture-run",
+    "session_id": "fixture-session",
+    "case_id": "fixture.case",
+    "round_id": 0,
+    "parent_candidate_ref": {
+      "session_id": "fixture-session",
+      "case_id": "fixture.case",
+      "workspace_id": "worker_000",
+      "candidate_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "problem_statement": "Reduce clean latency while preserving correctness.",
+    "success_criteria": ["Evaluate passes", "clean latency improves"],
+    "selected_tuners": ["Compute", "Dataflow", "Schedule"],
+    "tuner_tasks": {
+      "Compute": {"task": "Inspect compute mapping.", "primary_mechanism": "compute", "secondary_mechanisms": []},
+      "Dataflow": {"task": "Inspect data movement.", "primary_mechanism": "dataflow", "secondary_mechanisms": ["schedule"]},
+      "Schedule": {"task": "Inspect scheduling.", "primary_mechanism": "schedule", "secondary_mechanisms": []}
+    },
+    "allowed_actions": ["tuner_evaluate", "assembler_evaluate"],
+    "profile_policy": {"required": true, "mode": "combined", "parent": true},
+    "challenger_trigger": "Call only for a concrete conflict or evidence gap.",
+    "stop_conditions": ["budget exhausted", "no useful evidence"]
+  },
+  "experiment": {
+    "role": "Compute",
+    "round_id": 0,
+    "workspace_ref": {
+      "session_id": "fixture-session",
+      "case_id": "fixture.case",
+      "workspace_id": "worker_001",
+      "parent_workspace_id": "worker_000",
+      "owner": "Compute",
+      "round_id": 0
+    },
+    "candidate_ref": {
+      "session_id": "fixture-session",
+      "case_id": "fixture.case",
+      "workspace_id": "worker_001",
+      "candidate_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    },
+    "hypothesis": "The compute mapping can be simplified.",
+    "changes": ["Updated candidate mapping."],
+    "rationale": "The parent Profile showed a concrete mapping opportunity.",
+    "observed_evidence": [],
+    "profile_refs": [
+      {
+        "session_id": "fixture-session",
+        "case_id": "fixture.case",
+        "event_seq": 2,
+        "action": "profile",
+        "state": "completed",
+        "integrity_passed": true,
+        "correctness_status": "not_run",
+        "workspace_id": "worker_000",
+        "candidate_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "mode": "combined"
+      }
+    ],
+    "analyzer_refs": [],
+    "evaluate_refs": [
+      {
+        "session_id": "fixture-session",
+        "case_id": "fixture.case",
+        "event_seq": 3,
+        "action": "evaluate",
+        "state": "completed",
+        "integrity_passed": true,
+        "correctness_status": "pass",
+        "workspace_id": "worker_001",
+        "candidate_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "mode": "clean"
+      }
+    ],
+    "limitations": [],
+    "status": "pass"
+  },
+  "assembler_decision": {
+    "selected_candidate_ref": {
+      "session_id": "fixture-session",
+      "case_id": "fixture.case",
+      "workspace_id": "worker_001",
+      "candidate_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    },
+    "selected_workspace_ref": {
+      "session_id": "fixture-session",
+      "case_id": "fixture.case",
+      "workspace_id": "worker_001",
+      "parent_workspace_id": "worker_000",
+      "owner": "Compute",
+      "round_id": 0
+    },
+    "source_candidates": [
+      {
+        "session_id": "fixture-session",
+        "case_id": "fixture.case",
+        "workspace_id": "worker_001",
+        "candidate_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      }
+    ],
+    "composition_attempted": false,
+    "composition_workspace_ref": null,
+    "composition_evaluate_ref": null,
+    "decision_reason": "The passing Compute candidate is selected.",
+    "evidence_refs": [
+      {
+        "session_id": "fixture-session",
+        "case_id": "fixture.case",
+        "event_seq": 3,
+        "action": "evaluate",
+        "state": "completed",
+        "integrity_passed": true,
+        "correctness_status": "pass",
+        "workspace_id": "worker_001",
+        "candidate_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "mode": "clean"
+      }
+    ],
+    "next_parent_candidate_ref": {
+      "session_id": "fixture-session",
+      "case_id": "fixture.case",
+      "workspace_id": "worker_001",
+      "candidate_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    },
+    "status": "pass"
+  },
+  "curator_update": {
+    "round_id": 0,
+    "updated_summary": "The selected Compute candidate passed Evaluate; further work should compare clean latency.",
+    "round_entry": "Compute changed the mapping and the Candidate passed correctness validation.",
+    "source_refs": [
+      "rounds/round_000/round_plan.json",
+      "fixture-session:2",
+      "fixture-session:3"
+    ]
+  }
+}

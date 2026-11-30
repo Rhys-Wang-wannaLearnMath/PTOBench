@@ -1,0 +1,92 @@
+{
+  "identity": {
+    "run_id": "fixture-run",
+    "session_id": "fixture-session",
+    "case_id": "fixture.case"
+  },
+  "parent_candidate": {
+    "session_id": "fixture-session",
+    "case_id": "fixture.case",
+    "workspace_id": "worker_000",
+    "candidate_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  "run_state": {
+    "schema_version": 1,
+    "run_id": "fixture-run",
+    "session_id": "fixture-session",
+    "case_ref": {"session_id": "fixture-session", "case_id": "fixture.case"},
+    "current_candidate": {
+      "session_id": "fixture-session",
+      "case_id": "fixture.case",
+      "workspace_id": "worker_000",
+      "candidate_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "best_candidate": null,
+    "round": 0,
+    "round_status": "idle",
+    "stop_status": "continue"
+  },
+  "round_plan": {
+    "schema_version": 1,
+    "run_id": "fixture-run",
+    "session_id": "fixture-session",
+    "case_id": "fixture.case",
+    "round_id": 0,
+    "parent_candidate_ref": {
+      "session_id": "fixture-session",
+      "case_id": "fixture.case",
+      "workspace_id": "worker_000",
+      "candidate_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "problem_statement": "Reduce clean latency while preserving correctness.",
+    "success_criteria": ["Evaluate passes", "clean latency improves"],
+    "selected_tuners": ["Compute", "Dataflow", "Schedule"],
+    "tuner_tasks": {
+      "Compute": {"task": "Inspect compute mapping.", "primary_mechanism": "compute", "secondary_mechanisms": []},
+      "Dataflow": {"task": "Inspect data movement.", "primary_mechanism": "dataflow", "secondary_mechanisms": ["schedule"]},
+      "Schedule": {"task": "Inspect scheduling.", "primary_mechanism": "schedule", "secondary_mechanisms": []}
+    },
+    "allowed_actions": ["tuner_evaluate", "assembler_evaluate"],
+    "profile_policy": {"required": true, "mode": "combined", "parent": true},
+    "challenger_trigger": "",
+    "stop_conditions": ["budget exhausted", "no useful evidence"]
+  },
+  "profile_event": {
+    "session_id": "fixture-session",
+    "case_id": "fixture.case",
+    "event_seq": 1,
+    "action": "profile",
+    "state": "completed",
+    "integrity_passed": true,
+    "correctness_status": "not_run",
+    "workspace_id": "worker_000",
+    "candidate_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "mode": "combined"
+  },
+  "evaluate_event": {
+    "session_id": "fixture-session",
+    "case_id": "fixture.case",
+    "event_seq": 2,
+    "action": "evaluate",
+    "state": "completed",
+    "integrity_passed": true,
+    "correctness_status": "pass",
+    "workspace_id": "worker_001",
+    "candidate_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "mode": "clean"
+  },
+  "candidate": {
+    "session_id": "fixture-session",
+    "case_id": "fixture.case",
+    "workspace_id": "worker_001",
+    "candidate_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+  },
+  "workspace": {
+    "session_id": "fixture-session",
+    "case_id": "fixture.case",
+    "workspace_id": "worker_001",
+    "parent_workspace_id": "worker_000",
+    "owner": "Compute",
+    "round_id": 0
+  }
+}

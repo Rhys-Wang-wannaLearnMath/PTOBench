@@ -15,6 +15,12 @@ Stage 3 已完成工具收敛与 Cursor 分页改造；Stage 4 已完成大文�
 
 75 个 Formal/Held-out Case 的 `combined` Profile 覆盖和 PTOAnalyzer 离线验收视为已完成前置条件，不在 Stage 5 重跑。[Stage 5 规划](stage5/README.md)聚焦独立的 `modes/basic_wiki-tool`：尽量保持 Basic Pi 不变，增加只读 `pto_wiki/pypto_wiki` 和复制后的最新 PTOAnalyzer。Basic 处理组不按 Tuner 分配工具，九个工具全部暴露；每次实际调用（包括失败和取消）都记录。Stage 5 依赖另一个 PTOBench 公共代码任务先完成并验收通用 Pi extension/socket 接口；Stage 5 只调用该接口，不修改隔离层。Pi 通过原生 extension 调用 Session-local Unix-socket Python Broker；Stage 5 的 CPU 集成测试还要证明 Pi 侧注册并实际调用九个工具，无需真实 LLM 或 NPU。Broker 授权 Profile、分发工具并归档完整调用，Runner 负责它的启动和清理。最新 Analyzer 本体继续保留在 `modes/ptomni/pto_analyzer/`，接入使用复制体和薄适配层。接口就绪后，Stage 5 用三个 Formal Case 做 Basic 与 Basic+Wiki+PTOAnalyzer 的六个真实 Agent Session 配对；结果仅作为组合消融的可行性和行为证据，不宣称单独归因或普遍提升。完整执行门槛见 [Stage 5 任务清单](stage5/TASK_CHECKLIST.md)，启动说明见 [Stage 5 Prompt](stage5/IMPLEMENTATION_PROMPT.md)。
 
+## Stage 6：基于 12 个 Basic held-out 真实轨迹的工具收尾修缮（已完成）
+
+Stage 6 已按 [最终审阅报告](../reports/stage6_review.md) 完成。Basic 的 12 个 held-out Case 共 59 个 Profile event；59 个 Profile event 全部经 event_seq 保护根复核并纳入；先前六个排除由按 attempt_id 误选保护根造成，508 个索引文件哈希均已验证。Stage 6 以全部 12 个 Case 为主样本池，生成可追溯的 Profile manifest，并已用所有通过校验的 Profile 完成九个 Tool 的离线回放；每个 Case 均按首个、中间（若有）和最后一个 Profile 做人工深审。现有 CANNBot `qwen3_14b.topk_select_k1` 仅作补充对照，未新增 CANNBot Session。
+
+本阶段同时修缮独立 `modes/ptomni/pto_analyzer` 和 `modes/basic_wiki-tool/pto_analyzer`。独立版本是功能源头；Basic Wiki 复制体需保持九个 Tool 的核心结果、权限和限制语义一致，同时允许为 Mode 的 Profile Broker、socket/bridge、错误转换和调用记录做工程适配，不要求字节级一致。Stage 6 只做离线回放、必要的小范围 CPU 修缮和双版本契约检查，不修改 PTOBench 公共代码、工具分配或 `pipeline_overlap_check`，也不启动新 Agent/NPU Session。执行顺序和验收标准见 [Stage 6 总览](stage6/README.md)、[任务清单](stage6/TASK_CHECKLIST.md) 和 [执行 Prompt](stage6/IMPLEMENTATION_PROMPT.md)。
+
 ## Stage 4 实施与验收状态
 
 Stage 4 已按清单完成 CPU-only 修缮和离线验收：

@@ -373,7 +373,10 @@ def dispatch_gap_check(
     for source in merged_sources:
         if source.status != "present":
             continue
-        count, seen, error = json_array_count(source, "traceEvents")
+        cache_key = ("json_array_count", source.path, "traceEvents")
+        if cache_key not in archive._session_cache:
+            archive._session_cache[cache_key] = json_array_count(source, "traceEvents")
+        count, seen, error = archive._session_cache[cache_key]
         if error or count is None:
             add_records(stats, "merged_swimlane", seen=seen, rejected=seen,
                         issues=[error or "merged trace has no traceEvents array"], source=source)
