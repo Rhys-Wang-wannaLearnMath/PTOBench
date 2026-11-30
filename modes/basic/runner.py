@@ -18,8 +18,19 @@ from modes._shared.config import ConfigError, load_profile, render
 from modes._shared import provenance, recording, provider
 
 
+def _readonly(root: Path):
+    for parent, _, names in os.walk(root, topdown=False, followlinks=False):
+        for name in names:
+            path = Path(parent) / name
+            if not path.is_symlink():
+                path.chmod(0o440)
+        Path(parent).chmod(0o550)
+
+
 def preflight(request):
     optimizer = request['experiment']['optimizer']
+    if optimizer['backend'] != 'pi':
+        raise ConfigError(f"{request['experiment'].get('mode', 'basic')} supports only Pi")
     profile = recording.prepare_profile(provider.configure(
         load_profile(optimizer['backend'], optimizer['profile']), Path(__file__).parent))
     info = get_adapter(optimizer['backend']).preflight(profile)
@@ -33,16 +44,20 @@ def prepare(request):
     workspace = Path(context['workspace'])
     ready = request['preflight']
     ready_profile = ready['profile']
-    gateway = (isolation.enabled() and ready_profile['backend'] == 'pi'
+    gateway = (isolation.enabled() and ready_profile.get('backend') == 'pi'
                and bool(ready_profile.get('mode_provider')))
     profile = provider.prepare(ready_profile, run_root, gateway=gateway)
-    instructions_path = Path(__file__).with_name('instructions.md')
+    directory = Path(__file__).resolve().parent
+    instructions_path = directory / 'instructions.md'
     instructions = instructions_path.read_bytes()
     prompt = make_prompt(request['experiment'], context, context['case'], instructions.decode())
     argv, additions = render(profile, workspace, run_root, prompt)
     configuration = provenance.freeze_agent(run_root, profile, workspace, {**os.environ, **additions})
+    files = {name: hashlib.sha256((directory / name).read_bytes()).hexdigest()
+             for name in ('runner.py', 'prompt.py', 'instructions.md', 'mode.yaml')
+             if (directory / name).is_file()}
     mode = {'id': request['experiment']['mode'], 'instructions': instructions.decode(),
-            'files': {'instructions.md': hashlib.sha256(instructions).hexdigest()}}
+            'files': files}
     return {'schema_version': 1, 'records': {
         'prompt.txt': prompt, 'profile.json': profile, 'mode.json': mode,
         'backend.json': {'backend': ready['backend'], 'argv': argv, 'cwd': str(workspace),
@@ -64,7 +79,7 @@ def run(request):
     environment = {**os.environ, **additions, **provider.credentials(profile)}
     argv, environment = isolation.agent_command(
         argv, cwd=context['workspace'], environment=environment,
-        workspace=context['workspace'], session_root=run_root,
+        workspace=context['workspace'], session_root=run_root, backend='pi',
     )
     import agent_launch
     return agent_launch.run_process(argv, cwd=context['workspace'], environment=environment)
@@ -78,6 +93,12 @@ def collect(request):
     archives = {name: relative for name, relative in (
         ('agent_native_archive', 'agent/native'), ('agent_events_archive', 'agent/events.jsonl'))
         if (run_root / relative).exists()}
+    for relative in archives.values():
+        path = run_root / relative
+        if path.is_dir():
+            _readonly(path)
+        else:
+            path.chmod(0o440)
     return {'schema_version': 1, 'records': {'agent/session.json': result}, 'archives': archives,
             'recording': result}
 

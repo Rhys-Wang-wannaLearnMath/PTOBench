@@ -1,0 +1,6 @@
+schema_version: 2
+id: basic_perfetto
+implemented: true
+description: Basic single Pi agent with two offline Perfetto tools.
+entrypoint: runner.py
+profile_strategy: combined

@@ -1,0 +1,16 @@
+# One DeepSeek Agent Profile on the existing 8-device Formal Case, then only
+# read-only query/render/native-read work across all eight trace scopes.
+case: deepseek_v4.prefill_moe_ep8_demo
+mode: basic_wiki-perfetto
+optimizer:
+  id: stage3_perfetto_deepseek_eight_scope_read
+  backend: pi
+  profile: default
+method_options:
+  stage3_eight_scope_read_smoke: true
+output:
+  runs_root: ../../../../runs
+  snapshots_root: ../../../../snapshots
+budget:
+  max_hardware_actions: 2
+  finish_actions: 1

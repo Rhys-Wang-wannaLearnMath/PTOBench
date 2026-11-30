@@ -1,0 +1,15 @@
+# Held-out four-scope Stage 3 uptake and budget-boundary check.
+case: deepseek_v4.moe_ep_ep4_flash
+mode: basic_wiki-perfetto
+optimizer:
+  id: stage3_perfetto_multiscope_uptake
+  backend: pi
+  profile: default
+output:
+  runs_root: ../../../../runs
+  snapshots_root: ../../../../snapshots
+budget:
+  max_hardware_actions: 2
+  finish_actions: 1
+method_options:
+  stage3_multiscope_uptake: true

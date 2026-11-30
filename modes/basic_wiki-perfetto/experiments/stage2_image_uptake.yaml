@@ -1,0 +1,15 @@
+# One-Profile live check; the reserved slot keeps read-only tools available afterward.
+case: deepseek_v4.sparse_attn_flash
+mode: basic_wiki-perfetto
+optimizer:
+  id: basic_wiki_perfetto_stage2_image_smoke_retry_20261120
+  backend: pi
+  profile: default
+method_options:
+  image_read_smoke_test: true
+output:
+  runs_root: ../../../runs
+  snapshots_root: ../../../snapshots
+budget:
+  max_hardware_actions: 2
+  finish_actions: 1

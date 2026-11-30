@@ -1,8 +1,9 @@
 # Basic mode
 
-Basic launches the selected coding agent with the public Case contract, installed
-PyPTO environment, and normal project files visible in its workspace. PTOBench
-does not add a separate `raw_wiki` bundle to a Basic Session.
+Basic launches a single Pi agent with the public Case contract, installed
+PyPTO environment, and normal project files visible in its workspace. It does
+not inject an optimization Wiki or register any extra diagnostic tools. Other
+backends are rejected in `preflight`.
 
 Pi reads its provider settings from this mode's `.env`; the checked-in
 `.env.example` is the template. Basic currently uses `deepseek-flash` with

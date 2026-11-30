@@ -132,3 +132,55 @@ def test_cached_profile_revalidates_authority(profile_root):
     for p, data in original.items():
         p.write_bytes(data)
     assert adapter.call('tile_access_check', args)['profile']['event_id'] == args['profile']
+
+
+def test_profile_protection_root_uses_event_sequence_not_attempt_id(profile_root):
+    Adapter = adapter_type()
+    root = profile_root
+    events_path = root / 'events.jsonl'
+    manifest_path = root / 'protection/manifest.json'
+    event = json.loads(events_path.read_text())
+    event['attempt_id'] = 8
+    events_path.write_text(json.dumps(event) + '\n')
+    manifest = json.loads(manifest_path.read_text())
+    manifest['roots']['events']['entries']['']['sha256'] = hashlib.sha256(events_path.read_bytes()).hexdigest()
+    manifest_path.write_text(json.dumps(manifest))
+
+    result = Adapter(root).call('tile_access_check', {'profile': 'fixture-session:1'})
+
+    assert result['profile']['event_seq'] == 1
+
+
+def test_dispatch_gap_pages_reuse_merged_trace_counts_through_mode_adapter(tmp_path, monkeypatch):
+    from modes.ptomni.pto_analyzer.tests.test_toolset import REAL_FIXTURES, fixture_session
+    import pto_analyzer.diagnostics.schedule as schedule_module
+    from analyzer_adapter import AnalyzerAdapter
+
+    root = tmp_path / 'session'
+    fixture_session(
+        root,
+        fixture_dir=REAL_FIXTURES,
+        extra_artifacts={'build/dfx_outputs/merged_swimlane_fixture.json': b'{"traceEvents":[{},{}]}'},
+    )
+    adapter = AnalyzerAdapter(root)
+    original = schedule_module.json_array_count
+    calls = []
+
+    def count_array(*args, **kwargs):
+        calls.append(args[1])
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(schedule_module, 'json_array_count', count_array)
+    first = adapter.call('dispatch_gap_check', {'limit': 1})
+    second = adapter.call('dispatch_gap_check', {
+        'profile': first['profile']['event_id'],
+        'cursor': first['details']['next_cursor'],
+        'limit': 1,
+    })
+
+    assert len(calls) == 1
+    assert first['profile'] == second['profile']
+    assert first['source_coverage'] == second['source_coverage']
+    assert first['observations'] == second['observations']
+    assert first['limitations'] == second['limitations']
+    assert first['details']['total_records'] == second['details']['total_records']

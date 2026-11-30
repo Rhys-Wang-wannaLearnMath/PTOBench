@@ -1,0 +1,18 @@
+# Stage 3 live uptake check. Launched after the agreed wait; the resulting
+# Session is recorded under runs/stage3_perfetto_agent_uptake/.
+# Case seed candidate.py SHA-256: d4c5c56e4e7392ffe36a301d247b2379abf70ca5c7e02ed81b7f0893af0ac236.
+# Protocol: one combined Profile, read-only Perfetto query/render/read, and at
+# most one Evaluate after an evidence-based Candidate edit. Leave one action
+# slot unused after Profile so the public Launcher keeps the Agent alive.
+case: deepseek_v4.sparse_attn_flash
+mode: basic_wiki-perfetto
+optimizer:
+  id: stage3_perfetto_agent_uptake
+  backend: pi
+  profile: default
+output:
+  runs_root: ../../../../runs
+  snapshots_root: ../../../../snapshots
+budget:
+  max_hardware_actions: 2
+  finish_actions: 1

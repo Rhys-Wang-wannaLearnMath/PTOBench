@@ -1,0 +1,6 @@
+schema_version: 2
+id: basic_wiki-perfetto
+implemented: true
+description: Basic single Pi agent with the read-only PyPTO Wiki and two offline Perfetto tools.
+entrypoint: runner.py
+profile_strategy: combined

@@ -1,0 +1,17 @@
+# Current-version native image-ingestion smoke test.
+# One Profile is authorized; the second hardware slot remains unused so the
+# Agent can complete read-only query/render/read work in the same Session.
+case: deepseek_v4.sparse_attn_flash
+mode: basic_wiki-perfetto
+optimizer:
+  id: stage3_perfetto_image_read_uptake
+  backend: pi
+  profile: default
+method_options:
+  image_read_smoke_test: true
+output:
+  runs_root: ../../../../runs
+  snapshots_root: ../../../../snapshots
+budget:
+  max_hardware_actions: 2
+  finish_actions: 1
