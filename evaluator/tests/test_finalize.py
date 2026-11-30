@@ -206,12 +206,24 @@ class FinalizeTest(ActionTestBase):
         self.assertEqual(result.final_verified_correctness,'passed')
         self.assertEqual((result.hardware_actions_used,result.finish_actions_used),(2,1))
         self.assertEqual(result.close_reason,'optimizer_nonzero_exit')
+        self.assertEqual(common.read_json(self.handle.session_root/'final_result.json'),result.to_dict())
+        profile_dir=self.handle.session_root/'final/profile'
+        self.assertEqual(common.read_json(profile_dir/'profile_status.json')['state'],'completed')
+        profile=common.read_json(profile_dir/'result.json')
+        self.assertTrue(profile['diagnostic_only'])
+        self.assertFalse(profile['official_score'])
+        self.assertEqual((profile['phase'],profile['profiling_mode']),('correctness','combined'))
         self.assertEqual(common.read_json(inspected),{'outputs':False,'cache':False,'helper':'VALUE = 1\n','context_config':'SIZE = 2\n'})
         self.assertEqual((stale/'candidate/helper.py').read_text(),'VALUE = 1\n')
         self.assertEqual((self.handle.initial_workspace/'candidate/helper.py').read_text(),'VALUE = 900\n')
-        self.assertEqual(self.calls()[-1]['phase'],'all'); self.assertEqual(self.calls()[-1]['profile_mode'],'clean')
-        self.assertEqual(self.calls()[-1]['measurement_mode'],'formal')
-        self.assertEqual(self.calls()[-1]['candidate'],str(stale))
+        calls=self.calls(include_final_profile=True)
+        self.assertEqual(len(calls),4)
+        self.assertEqual(calls[-2]['phase'],'all'); self.assertEqual(calls[-2]['profile_mode'],'clean')
+        self.assertEqual(calls[-2]['measurement_mode'],'formal')
+        self.assertEqual(calls[-2]['candidate'],str(stale))
+        self.assertEqual((calls[-1]['phase'],calls[-1]['profile_mode'],calls[-1]['skip_correctness']),
+                         ('correctness','combined',True))
+        self.assertEqual(calls[-1]['candidate'],str(self.handle.session_root/'final/profile/workspace'))
         self.assertIsNone(self.events()[-1]['snapshot_id'])
         self.assertEqual(len(list(self.handle.snapshots_root.iterdir())),2)
         self.assertEqual(common.read_json(self.handle.session_root/'final/authority_result.json')['runs'][0]['speedup'],3.25)
@@ -293,9 +305,11 @@ class FinalizeTest(ActionTestBase):
         self.assertIsNone(result.final_verified_correctness)
         self.assertEqual(result.finish_actions_used,1)
         self.assertEqual(common.read_json(self.handle.session_root/'final/authority_result.json')['verdict'],'FAIL')
+        self.assertEqual(len(self.calls(include_final_profile=True)),3)
         self.configure()
         self.assertEqual(self.finish().to_dict(),result.to_dict())
         self.assertEqual(len(self.calls()),3); self.assertEqual(len(self.events()),3)
+        self.assertEqual(len(self.calls(include_final_profile=True)),3)
 
     def test_bad_or_missing_final_results_are_failed_without_replay(self):
         for control in ({'missing':True},{'bad_case':True},{'latency':'nan'},{'nonzero':True}):
@@ -346,6 +360,7 @@ class FinalizeTest(ActionTestBase):
         self.assertEqual(repeated.to_dict(),result.to_dict())
         self.assertEqual(sentinel.read_text(),'outside')
         self.assertEqual(len(self.calls()),2); self.assertEqual(len(self.events()),2)
+        self.assertEqual(len(self.calls(include_final_profile=True)),3)
 
     def test_invalid_committed_final_metric_is_rejected_without_measurement(self):
         self.observe(); self.configure(median=1)

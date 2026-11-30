@@ -76,6 +76,22 @@ class ProfilePhaseTest(unittest.TestCase):
         self.assertEqual(result['status'], 'artifacts_present')
         self.assertEqual(result['artifacts'], ['rank0/d0/pmu.csv'])
 
+    def test_compile_capture_allows_no_perf_hints(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            report = Path(temporary) / 'rank0/report'
+            report.mkdir(parents=True)
+            (report / 'pipeline_profile.json').write_text('{}')
+            (report / 'kernel_after_AllocateMemoryAddr.py').write_text('')
+
+            result = profile_modes.validate_artifacts(temporary, 'compile')
+            (report / 'perf_hints.log').write_text('')
+            with_hints = profile_modes.validate_artifacts(temporary, 'compile')
+
+        self.assertEqual(result['status'], 'artifacts_present')
+        self.assertEqual(result['artifacts'], ['rank0/report/pipeline_profile.json'])
+        self.assertEqual(with_hints['artifacts'], [
+            'rank0/report/pipeline_profile.json', 'rank0/report/perf_hints.log'])
+
     def test_missing_requested_artifact_still_fails(self):
         with tempfile.TemporaryDirectory() as temporary:
             with self.assertRaisesRegex(RuntimeError, 'pmu.csv missing'):

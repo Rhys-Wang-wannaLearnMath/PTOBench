@@ -208,6 +208,7 @@ def run_private_pi(method_path, request_path, request):
             'serve-api', '--socket', str(api_socket),
             '--base-url', profile['mode_provider']['base_url'],
             '--api', profile['mode_provider']['api'],
+            '--model', profile['mode_provider']['model']['id'],
         ], cwd=private, env=gateway_environment, stdin=subprocess.DEVNULL,
            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         del api_key

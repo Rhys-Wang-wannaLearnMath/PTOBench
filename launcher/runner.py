@@ -48,6 +48,14 @@ def save(root, name, value):
         integrity.commit_records(root / 'protection', {logical: payload})
 
 
+def _failure_detail(error, environment=None):
+    message = str(error)[:500]
+    for name, value in (os.environ if environment is None else environment).items():
+        if value and any(word in name.lower() for word in ('key', 'token', 'secret', 'password')):
+            message = message.replace(value, '[REDACTED]')
+    return {'type': type(error).__name__, 'message': message}
+
+
 def _token_usage(root):
     totals = {'input_tokens': 0, 'output_tokens': 0, 'cached_input_tokens': 0,
               'cached_output_tokens': 0, 'reported_total_tokens': 0}
@@ -363,6 +371,7 @@ def run(path):
     code = None
     agent_record = None
     integrity_report = None
+    failure_detail = None
     collection_ready = True
     mode_source_changed = False
     with signals() as state:
@@ -403,6 +412,7 @@ def run(path):
             session.close_exploration(root, reason)
         except Exception as failure:
             error = getattr(failure, 'error_code', 'infrastructure_error')
+            failure_detail = _failure_detail(failure)
             integrity_report = getattr(failure, 'report', None)
             reason = 'modes_changed' if isinstance(failure, integrity.ModesChangedError) else 'launcher_infrastructure_failure'
         finally:
@@ -483,6 +493,7 @@ def run(path):
             run_summary = _run_summary(root, record, events, reason)
             save(root, 'launcher_result.json', {'close_reason': reason, 'optimizer_exit_code': code,
                  'signal': state['received'], 'error_code': error, 'agent_recording': agent_record,
+                 'failure_detail': failure_detail,
                  'integrity_report': integrity.report_dict(integrity_report) if integrity_report else None,
                  'run': run_summary,
                  'final_result': str(root / 'final_result.json') if final else None})

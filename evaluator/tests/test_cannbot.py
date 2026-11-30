@@ -36,6 +36,12 @@ if '--help' in sys.argv:
     print('--skip-git-repo-check --dangerously-bypass-approvals-and-sandbox --print --json --model --provider --thinking --mode --session-dir --test-control-json'); sys.exit()
 backend='pi' if '--extension' in sys.argv else 'codex'
 if backend=='pi':
+    for index, argument in enumerate(sys.argv):
+        if argument.startswith('@'):
+            prompt_path=Path(argument[1:])
+            if not prompt_path.is_file():
+                prompt_path=Path(os.environ['PTOBENCH_SESSION_ROOT'])/'agent/pi-tools'/prompt_path.name
+            sys.argv[index]=prompt_path.read_text()
     control=json.loads(sys.argv[sys.argv.index('--test-control-json')+1])
     primary=os.environ['PTOBENCH_CANNBOT_ALLOW_TASK']=='1'
     assert os.environ.get('PTOBENCH_CANNBOT_SOCKET') == '/ptobench/cannbot.sock', repr(os.environ.get('PTOBENCH_CANNBOT_SOCKET'))
@@ -795,6 +801,7 @@ function assertDenied(action) {
             sys.executable, str(Path(cann_bot_runtime.isolation.__file__).with_name('network_proxy.py')),
             'serve-api', '--socket', str(gateway_path),
             '--base-url', profile['mode_provider']['base_url'], '--api', 'openai-completions',
+            '--model', profile['mode_provider']['model']['id'],
         ], env={**os.environ, 'PTOBENCH_UPSTREAM_API_KEY': 'TEST_REAL_PI_GATEWAY_KEY'},
             stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
         deadline = time.monotonic() + 5
@@ -1035,6 +1042,49 @@ class CANNBotTests(ActionTestBase):
                 self.assertTrue(request.exists())
                 cleanup(environment, SimpleNamespace(poll=lambda: 0))
             self.assertFalse(request.exists())
+
+    def test_pi_dispatch_keeps_large_prompt_out_of_process_arguments(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            session_root, workspace, upstream = (root / name for name in ('session', 'workspace', 'upstream'))
+            session_root.mkdir(); workspace.mkdir(); upstream.mkdir()
+            (upstream / 'role.md').write_text('role')
+            config = {
+                'profile': {'backend': 'pi', 'argv': ['pi', '{prompt}'], 'env': {}},
+                'run_root': str(session_root), 'workspace': str(workspace), 'upstream': str(upstream),
+                'roles': {'pypto-op-orchestrator': 'role.md'}, 'skills': {}, 'python': sys.executable,
+                'agent_extension': None, 'hardware_budget': 1,
+            }
+            large_task = 'start ' + ('x' * 150_000)
+            observed = {}
+
+            class FakeToolServer:
+                def __init__(self, *args, **kwargs): pass
+                def close(self): pass
+
+            def inspect_agent_command(argv, **kwargs):
+                prompt_args = [arg for arg in argv if arg.startswith('@') or arg == large_task]
+                observed['args'] = argv
+                observed['prompt_args'] = prompt_args
+                if prompt_args and prompt_args[0].startswith('@'):
+                    host_prompt = session_root / 'agent/pi-tools' / Path(prompt_args[0][1:]).name
+                    observed['prompt'] = host_prompt.read_text()
+                    observed['mode'] = stat.S_IMODE(host_prompt.stat().st_mode)
+                raise RuntimeError('stop after inspecting launch arguments')
+
+            with patch.object(cann_bot_runtime.isolation, 'require_agent_isolation'), \
+                 patch.object(cann_bot_runtime, 'render', side_effect=lambda profile, workspace, run_root, prompt: (['pi', prompt], {})), \
+                 patch.object(cann_bot_runtime.grp, 'getgrnam', return_value=SimpleNamespace(gr_gid=os.getgid())), \
+                 patch('modes.cannbot.tools.ToolServer', FakeToolServer), \
+                 patch.object(cann_bot_runtime.isolation, 'agent_command', side_effect=inspect_agent_command):
+                cann_bot_runtime.run_dispatch(
+                    config, 'pypto-op-orchestrator', large_task, parent=None, tool_call_id=None)
+
+            self.assertEqual(len(observed['prompt_args']), 1)
+            self.assertTrue(observed['prompt_args'][0].startswith('@/ptobench/pi-tools/'))
+            self.assertIn(large_task, observed['prompt'])
+            self.assertEqual(observed['mode'], 0o440)
+            self.assertFalse(list((session_root / 'agent/pi-tools').glob('*-prompt.txt')))
 
     def test_pi_dispatch_fails_closed_when_sandbox_is_disabled(self):
         with tempfile.TemporaryDirectory() as temporary:

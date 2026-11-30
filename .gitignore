@@ -37,13 +37,15 @@ lightweight_e2e
 manual_runs
 .superpowers
 reports
-
+/ptobench_40/
+.vscode/
 held_out_data
 formal_data
 
 
 # Mode-local provider credentials; keep only .env.example in version control.
-modes/*/.env
+modes/*/.env*
+!modes/*/.env.example
 pto_wiki/pto_wiki_pipeline/.env
 # Local Codex workflow scratch space; reviewed provenance is stored separately.
 pto_wiki/pto_wiki_pipeline/.work/
@@ -53,3 +55,5 @@ pto_wiki/pto_wiki_pipeline/.work/
 
 # Local-only historical case-selection materials.
 /case_selection/archived/
+华为组会
+repair-notes

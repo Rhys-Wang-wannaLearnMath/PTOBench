@@ -667,7 +667,7 @@ for path in ('/dev/davinci0', '/dev/davinci_manager', '/dev/devmm_svm', '/dev/hi
                 sys.executable, str(Path(isolation.__file__).with_name('network_proxy.py')),
                 'serve-api', '--socket', str(api_socket),
                 '--base-url', f'http://127.0.0.1:{upstream.server_port}/v1',
-                '--api', 'openai-completions',
+                '--api', 'openai-completions', '--model', 'test-model',
             ], env=gateway_environment, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
             self.addCleanup(lambda: gateway.terminate() if gateway.poll() is None else None)
             deadline = time.monotonic() + 5
@@ -1004,7 +1004,7 @@ denied.close()
                 sys.executable, str(Path(isolation.__file__).with_name('network_proxy.py')),
                 'serve-api', '--socket', str(api_socket),
                 '--base-url', f'http://127.0.0.1:{upstream.server_port}/v1',
-                '--api', 'openai-responses',
+                '--api', 'openai-responses', '--model', 'test-model',
             ], env=gateway_environment, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
             self.addCleanup(lambda: gateway.terminate() if gateway.poll() is None else None)
             deadline = time.monotonic() + 5

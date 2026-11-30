@@ -336,6 +336,48 @@ def _finish_locked(root, record, selected, signal_state, observed_mode_changes=N
     return FinalResult(**body)
 
 
+def _run_final_profile(root):
+    """Record one best-effort Combined Profile after the committed finish."""
+    profile = root / 'final/profile'
+    status_path = profile / 'profile_status.json'
+    try:
+        with file_tree.open_directory(profile, create=True):
+            pass
+        previous = _read_if_present(status_path)
+        if previous is not None:
+            if previous.get('state') == 'running':
+                previous.update(state='failed', error='interrupted before profile completion')
+                file_tree.atomic_bytes(status_path, session._bytes(previous))
+            return
+        state = {'schema_version': 1, 'state': 'running'}
+        file_tree.atomic_bytes(status_path, session._bytes(state))
+        record = session.read_session(root)
+        case = session._read(Path(record['case_dir']) / 'case.json')
+        frozen = profile / 'workspace'
+        workspace.copy_candidate_tree(root / 'final/workspace', frozen / 'candidate')
+        workspace.write_context(Path(record['case_dir']), Path(record['sealed_dir']), case, frozen,
+                                parent_workspace=root / 'final/workspace',
+                                **session.context_options(record))
+        result_path = profile / 'result.json'
+        argv = [sys.executable, str(common.BENCHMARK_ROOT / 'evaluator/evaluate.py'),
+                '--case', record['case_id'], '--candidate', str(frozen), '--phase', 'correctness',
+                '--profile-mode', 'combined', '--skip-correctness', '--result', str(result_path)]
+        environment = os.environ.copy()
+        environment.pop('PYPTO_BENCH_ENV', None)
+        environment.pop('PYPTO_BENCH_PROFILE', None)
+        exit_code = actions.run_maintenance_process(argv, environment, profile, session_root=root)
+        actions.validate_result(result_path, record, frozen, 'profile', 'combined', exit_code)
+        state.update(state='completed', exit_code=exit_code)
+    except Exception as error:
+        state = {'schema_version': 1, 'state': 'failed',
+                 'error': f'{type(error).__name__}: {error}'}
+    try:
+        file_tree.atomic_bytes(status_path, session._bytes(state))
+    except Exception:
+        # Profile evidence is best-effort and never changes the committed finish.
+        pass
+
+
 def finalize_session(session_root, close_reason):
     selected = None
     root = None
@@ -352,6 +394,8 @@ def finalize_session(session_root, close_reason):
             repairs = actions._repair_for_action(root)
             existing = _existing_final(root)
             if existing is not None:
+                if existing.status == 'completed':
+                    _run_final_profile(root)
                 return existing
             record = session.read_session(root)
             if record['usage']['finish_actions']:
@@ -371,7 +415,10 @@ def finalize_session(session_root, close_reason):
             selected = snapshots._select_best_snapshot_locked(root)
             if selected is None:
                 return _commit_failure(root, _result(record, error_code='no_valid_snapshot'))
-            return _finish_locked(root, record, selected, signal_state, repairs.blocked_paths)
+            result = _finish_locked(root, record, selected, signal_state, repairs.blocked_paths)
+            if result.status == 'completed':
+                _run_final_profile(root)
+            return result
     except (Exception, KeyboardInterrupt) as error:
         code = getattr(error, 'error_code', 'infrastructure_error')
         if code not in {'interrupted', 'invalid_request'}:

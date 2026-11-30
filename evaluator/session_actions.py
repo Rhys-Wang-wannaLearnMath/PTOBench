@@ -196,7 +196,7 @@ def recover_global_action():
             return
     marker = session._read(path)
     if isinstance(marker, dict) and marker.get('kind') == 'maintenance':
-        action_dir = _maintenance_dir(marker.get('action_dir'))
+        action_dir = _maintenance_dir(marker.get('action_dir'), marker.get('session_root'))
         identity = marker.get('process')
         if (marker.get('schema_version') != 1 or marker.get('state') not in {'starting', 'running'}
                 or not isinstance(marker.get('owner'), dict)):
@@ -300,7 +300,7 @@ def _signals():
             signal.signal(sig, handler)
 
 
-def _run_process(argv, environment, action_dir, root, seq, signal_state):
+def _run_process(argv, environment, action_dir, root, seq, signal_state, maintenance_session_root=None):
     """Drain both pipes to disk, with nonblocking terminal forwarding."""
     session._require_execution()
     selector = selectors.DefaultSelector()
@@ -314,6 +314,8 @@ def _run_process(argv, environment, action_dir, root, seq, signal_state):
     if root is None:
         marker = {'schema_version': 1, 'kind': 'maintenance', 'action_dir': str(action_dir),
                   'owner': session.process_identity(), 'process': None, 'state': 'starting'}
+        if maintenance_session_root is not None:
+            marker['session_root'] = str(maintenance_session_root)
     _marker(marker)
     if root is not None:
         session.mark_action_starting(root, seq)
@@ -435,18 +437,25 @@ def _run_process(argv, environment, action_dir, root, seq, signal_state):
             raise cleanup_error
 
 
-def _maintenance_dir(value):
+def _maintenance_dir(value, session_root=None):
     if not isinstance(value, (str, Path)):
         raise integrity.InfrastructureError('invalid maintenance action directory')
     path = session._path(value, code='invalid_request')
-    runs = file_tree.absolute_path(common.BENCHMARK_ROOT / 'runs')
-    if path == runs or not path.is_relative_to(runs):
-        raise integrity.InfrastructureError('maintenance evidence must be below benchmark runs')
+    if session_root is None:
+        runs = file_tree.absolute_path(common.BENCHMARK_ROOT / 'runs')
+        if path == runs or not path.is_relative_to(runs):
+            raise integrity.InfrastructureError('maintenance evidence must be below benchmark runs')
+    else:
+        root = session._path(session_root, code='invalid_request')
+        record = session.read_session(root, repair=False)
+        if (path != root / 'final/profile' or record['status'] != 'completed'
+                or record['active_action'] is not None):
+            raise integrity.InfrastructureError('Session maintenance evidence must be its completed final profile')
     session._path(path / 'workspace', code='invalid_request')
     return path
 
 
-def run_maintenance_process(argv, environment, action_dir):
+def run_maintenance_process(argv, environment, action_dir, *, session_root=None):
     """Internal control execution; caller holds the lock, no Session budget.
 
     Shares the Evaluator gate, log draining, birth identity and group cleanup
@@ -454,16 +463,19 @@ def run_maintenance_process(argv, environment, action_dir):
     lock before the next action. This is not an Agent CLI or score publisher.
     """
     session._require_execution()
-    action_dir = _maintenance_dir(action_dir)
+    action_dir = _maintenance_dir(action_dir, session_root)
     recover_global_action()
     if os.path.lexists(action_dir / 'command.json'):
         raise integrity.InfrastructureError('maintenance evidence directory already used')
-    file_tree.atomic_bytes(action_dir / 'command.json', session._bytes({'argv': argv,
-                          'cwd': str(action_dir / 'workspace')}))
+    command = {'argv': argv, 'cwd': str(action_dir / 'workspace')}
+    if session_root is not None:
+        command['session_root'] = str(session._path(session_root, code='invalid_request'))
+    file_tree.atomic_bytes(action_dir / 'command.json', session._bytes(command))
     safe = True
     with _signals() as state:
         try:
-            code = _run_process(argv, environment, action_dir, None, None, state)
+            code = _run_process(argv, environment, action_dir, None, None, state,
+                                maintenance_session_root=session_root)
             file_tree.atomic_bytes(action_dir / 'process_result.json', session._bytes({
                 'exit_code': code, 'error_code': None, 'recovered': False}))
             return code
