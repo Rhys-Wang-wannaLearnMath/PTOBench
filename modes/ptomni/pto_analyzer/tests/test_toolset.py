@@ -12,6 +12,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from modes.ptomni.pto_analyzer import ProfileRef, ProfileRefError, open_toolset
+from modes.ptomni.pto_analyzer.profile import ProfileArchive
 from modes.ptomni.pto_analyzer import toolset as toolset_module
 from modes.ptomni.pto_analyzer.diagnostics import schedule as schedule_module
 from modes.ptomni.pto_analyzer.diagnostics.common import DetailRecords
@@ -123,6 +124,25 @@ class ToolsetTests(unittest.TestCase):
         profile["candidate_sha256"] = "changed"
 
         self.assertEqual(session.profile["candidate_sha256"], "a" * 64)
+
+    def test_profile_protection_root_uses_event_sequence_not_attempt_id(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp) / "event-attempt-mismatch"
+            ref = fixture_session(root)
+
+            event = json.loads((root / "events.jsonl").read_text(encoding="utf-8"))
+            event["attempt_id"] = 8
+            event_data = (json.dumps(event) + "\n").encode()
+            (root / "events.jsonl").write_bytes(event_data)
+
+            manifest_path = root / "protection" / "manifest.json"
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            manifest["roots"]["events"]["entries"][""]["sha256"] = hashlib.sha256(event_data).hexdigest()
+            manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+
+            archive = ProfileArchive(ref)
+
+        self.assertIn("index.json", archive._protected_entries)
 
     def test_initial_summary_is_complete_and_uses_fact_contract(self) -> None:
         for tuner, names in ROLE_TOOLS.items():
@@ -259,6 +279,31 @@ def beta():
                     self.assertEqual(summary["observations"], result["observations"])
                     self.assertEqual(summary["limitations"], result["limitations"])
                     self.assertNotIn("_detail_records", summary)
+
+    def test_dispatch_gap_pages_reuse_merged_trace_counts(self) -> None:
+        merged = b'{"traceEvents":[{},{}]}'
+        with tempfile.TemporaryDirectory() as temp:
+            ref = fixture_session(
+                Path(temp) / "dispatch-gap-pages",
+                fixture_dir=REAL_FIXTURES,
+                extra_artifacts={"build/dfx_outputs/merged_swimlane_fixture.json": merged},
+            )
+            session = open_toolset("Schedule", ref)
+            original = schedule_module.json_array_count
+            with patch.object(schedule_module, "json_array_count", wraps=original) as count_array:
+                first_page = session.call("dispatch_gap_check", {"limit": 1})
+                self.assertIsNotNone(first_page["details"]["next_cursor"])
+                second_page = session.call("dispatch_gap_check", {
+                    "limit": 1,
+                    "cursor": first_page["details"]["next_cursor"],
+                })
+
+        self.assertEqual(count_array.call_count, 1)
+        self.assertEqual(first_page["profile"], second_page["profile"])
+        self.assertEqual(first_page["source_coverage"], second_page["source_coverage"])
+        self.assertEqual(first_page["observations"], second_page["observations"])
+        self.assertEqual(first_page["limitations"], second_page["limitations"])
+        self.assertEqual(first_page["details"]["total_records"], second_page["details"]["total_records"])
 
     def test_paginated_details_skip_materializing_rejected_candidates(self) -> None:
         materialized = []

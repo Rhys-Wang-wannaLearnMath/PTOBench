@@ -1,6 +1,6 @@
 ---
 name: test-driven-development
-allow_implicit_invocation: true
+allow_implicit_invocation: false
 description: Use when implementing any feature or bugfix, before writing implementation code
 ---
 

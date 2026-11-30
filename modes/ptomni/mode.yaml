@@ -1,0 +1,6 @@
+schema_version: 2
+id: ptomni
+implemented: true
+description: Sequential PTOmni optimization host.
+entrypoint: runner.py
+profile_strategy: combined

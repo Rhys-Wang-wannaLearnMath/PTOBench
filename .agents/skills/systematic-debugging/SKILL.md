@@ -1,6 +1,6 @@
 ---
 name: systematic-debugging
-allow_implicit_invocation: true
+allow_implicit_invocation: false
 description: Use when encountering any bug, test failure, or unexpected behavior, before proposing fixes
 ---
 
