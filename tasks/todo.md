@@ -380,14 +380,14 @@ All Python commands MUST use `/data1/home/ziruiwang/pypto-lib/.venv-official/bin
 **Description:** Create the 4 experiment YAML configs under `ptobench_40/configs/E1_opt_basic__deepseek-flash/` (`03_deepseek_v4.decode_o_proj_grouped.yaml`, `04_deepseek_v4.moe_combine_pro.yaml`, `06_deepseek_v3_2.deepseek_v3_2_decode_front_scope4_full.yaml`, `08_deepseek_v4.lm_head_tp2_pro.yaml`) and the resumable launcher script `ptobench_40/run_E1_opt_basic__deepseek-flash.sh` strictly matching `E1_basic__deepseek-flash` (`mode: basic`, `backend: pi`, `LLM_MODEL=deepseek-flash`, `LLM_API=openai-responses`, `LLM_REASONING=high`, `max_hardware_actions: 60`, `finish_actions: 1`, `PTOBENCH_SEALED_ROOT=/data2/ziruiwang/ptobench/sealed_assets_opt`, `PTOBENCH_SANDBOX=1`), and execute all 4 Cases sequentially on idle NPUs.
 
 **Acceptance criteria:**
-- [ ] Preflight confirms `LLM_MODEL=deepseek-flash`, `LLM_API=openai-responses`, `LLM_REASONING=high` in `modes/basic/.env` without printing any secret/API key.
-- [ ] All 4 Cases complete cleanly (`status == "completed"`, `final_integrity_passed == true`, `final_verified_correctness == "passed"`) and record rows in `ptobench_40/logs/E1_opt_basic__deepseek-flash.jsonl`.
-- [ ] `finish` final verification passes both `"correctness"` and `"bench_audit"` referee validations on all 4 Cases (including TP2 multi-card `lm_head_tp2_pro`).
+- [x] Preflight confirms `LLM_MODEL=deepseek-flash`, `LLM_API=openai-responses`, `LLM_REASONING=high` in `modes/basic/.env` without printing any secret/API key.
+- [x] All 4 Cases complete cleanly (`status == "completed"`, `final_integrity_passed == true`, `final_verified_correctness == "passed"`) and record rows in `ptobench_40/logs/E1_opt_basic__deepseek-flash.jsonl`.
+- [x] `finish` final verification passes both `"correctness"` and `"bench_audit"` referee validations on all 4 Cases (including TP2 multi-card `lm_head_tp2_pro`).
 
 **Verification:**
-- [ ] Tests pass: `PYTHONPATH=.:evaluator:evaluator/tests /data1/home/ziruiwang/pypto-lib/.venv-official/bin/python -c "import json, pathlib; rows=[json.loads(l) for l in pathlib.Path('ptobench_40/logs/E1_opt_basic__deepseek-flash.jsonl').read_text().splitlines() if l.strip()]; assert len(rows)==4 and all(r['final_status']=='completed' and r['correctness']=='passed' for r in rows)"`
-- [ ] Build succeeds: `bash -n ptobench_40/run_E1_opt_basic__deepseek-flash.sh`
-- [ ] Manual check: Verify `final_result.json` and `snapshots/` exist and pass `integrity.check_only` for each of the 4 session roots.
+- [x] Tests pass: `PYTHONPATH=.:evaluator:evaluator/tests /data1/home/ziruiwang/pypto-lib/.venv-official/bin/python -c "import json, pathlib; rows=[json.loads(l) for l in pathlib.Path('ptobench_40/logs/E1_opt_basic__deepseek-flash.jsonl').read_text().splitlines() if l.strip()]; assert len(rows)==4 and all(r['final_status']=='completed' and r['correctness']=='passed' for r in rows)"`
+- [x] Build succeeds: `bash -n ptobench_40/run_E1_opt_basic__deepseek-flash.sh`
+- [x] Manual check: Verify `final_result.json` and `snapshots/` exist and pass `integrity.check_only` for each of the 4 session roots.
 
 **Dependencies:** Task 10, Task 12
 
@@ -409,14 +409,14 @@ All Python commands MUST use `/data1/home/ziruiwang/pypto-lib/.venv-official/bin
 **Description:** Create `evaluator/audit_opt_runs.py` to compare `ptobench_40/summary/E1_basic__deepseek-flash_paused_16cases.json` against `E1_opt_basic__deepseek-flash` across all 4 Cases and inspect every `staging/action_*`, `snapshots/snapshot_*`, `final/workspace`, and `agent/native/*.jsonl` session transcript to audit capability usage, outputting `ptobench_40/summary/E1_opt_vs_E1_basic_4cases.json` and `reports/E1_opt_vs_E1_basic_4cases_report.md`.
 
 **Acceptance criteria:**
-- [ ] Report includes a side-by-side table for all 4 Cases comparing Old vs New Baseline (`us`), Old vs New Final Verified Latency (`us`), Old vs New Speedup (`x`), 4-Case Geomean Speedup, and Hardware Actions Used (`<= 60`).
-- [ ] Report includes a per-Case Full-Stack Capability Audit detailing: (1) `tuning.json` v2 switches explored vs winning (`pypto`, `ptoas_flags`, `ccec_flags`, `simpler`), (2) `.pto` / `.cce/.cpp` / `orchestration` IR inspection & overrides (`ir_override/`), (3) `toolchain/` source modifications (`pypto_python`, `pypto_cpp`, `pto_isa`, `simpler`), and (4) local 0-budget `ptobench-toolchain` CLI usage counts.
-- [ ] Zero API keys or sensitive `.env` values appear anywhere in the generated JSON or Markdown report.
+- [x] Report includes a side-by-side table for all 4 Cases comparing Old vs New Baseline (`us`), Old vs New Final Verified Latency (`us`), Old vs New Speedup (`x`), 4-Case Geomean Speedup, and Hardware Actions Used (`<= 60`).
+- [x] Report includes a per-Case Full-Stack Capability Audit detailing: (1) `tuning.json` v2 switches explored vs winning (`pypto`, `ptoas_flags`, `ccec_flags`, `simpler`), (2) `.pto` / `.cce/.cpp` / `orchestration` IR inspection & overrides (`ir_override/`), (3) `toolchain/` source modifications (`pypto_python`, `pypto_cpp`, `pto_isa`, `simpler`), and (4) local 0-budget `ptobench-toolchain` CLI usage counts.
+- [x] Zero API keys or sensitive `.env` values appear anywhere in the generated JSON or Markdown report.
 
 **Verification:**
-- [ ] Tests pass: `PYTHONPATH=.:evaluator:evaluator/tests /data1/home/ziruiwang/pypto-lib/.venv-official/bin/python -m unittest evaluator/tests/test_audit_opt_runs.py -v`
-- [ ] Build succeeds: `PYTHONPATH=.:evaluator:evaluator/tests /data1/home/ziruiwang/pypto-lib/.venv-official/bin/python evaluator/audit_opt_runs.py --old-summary ptobench_40/summary/E1_basic__deepseek-flash_paused_16cases.json --new-ledger ptobench_40/logs/E1_opt_basic__deepseek-flash.jsonl --out-json ptobench_40/summary/E1_opt_vs_E1_basic_4cases.json --out-md reports/E1_opt_vs_E1_basic_4cases_report.md`
-- [ ] Manual check: Review `reports/E1_opt_vs_E1_basic_4cases_report.md` for accuracy, completeness, and zero secret leakage.
+- [x] Tests pass: `PYTHONPATH=.:evaluator:evaluator/tests /data1/home/ziruiwang/pypto-lib/.venv-official/bin/python -m unittest evaluator/tests/test_audit_opt_runs.py -v`
+- [x] Build succeeds: `PYTHONPATH=.:evaluator:evaluator/tests /data1/home/ziruiwang/pypto-lib/.venv-official/bin/python evaluator/audit_opt_runs.py --old-summary ptobench_40/summary/E1_basic__deepseek-flash_paused_16cases.json --new-ledger ptobench_40/logs/E1_opt_basic__deepseek-flash.jsonl --out-json ptobench_40/summary/E1_opt_vs_E1_basic_4cases.json --out-md reports/E1_opt_vs_E1_basic_4cases_report.md`
+- [x] Manual check: Review `reports/E1_opt_vs_E1_basic_4cases_report.md` for accuracy, completeness, and zero secret leakage.
 
 **Dependencies:** Task 13
 
@@ -433,7 +433,7 @@ All Python commands MUST use `/data1/home/ziruiwang/pypto-lib/.venv-official/bin
 ---
 
 ## Checkpoint 5: Complete (After Tasks 12–14)
-- [ ] All unit, integration, anti-cheat, and sandbox leak tests pass
-- [ ] All 4 representative `E1` Cases (including TP2 multi-card `lm_head_tp2_pro`) have certified `opt` baselines and completed 60-action `basic` (`deepseek-flash` / `high`) optimization runs
-- [ ] Structured comparison & capability-usage audit report (`reports/E1_opt_vs_E1_basic_4cases_report.md`) confirms end-to-end closed-loop effectiveness
-- [ ] Host `.venv-official` (`LOCK.json`) and `dev`/`clean` `/data2/ziruiwang/ptobench/sealed_assets` remain 100% untouched
+- [x] All unit, integration, anti-cheat, and sandbox leak tests pass
+- [x] All 4 representative `E1` Cases (including TP2 multi-card `lm_head_tp2_pro`) have certified `opt` baselines and completed 60-action `basic` (`deepseek-flash` / `high`) optimization runs
+- [x] Structured comparison & capability-usage audit report (`reports/E1_opt_vs_E1_basic_4cases_report.md`) confirms end-to-end closed-loop effectiveness
+- [x] Host `.venv-official` (`LOCK.json`) and `dev`/`clean` `/data2/ziruiwang/ptobench/sealed_assets` remain 100% untouched
