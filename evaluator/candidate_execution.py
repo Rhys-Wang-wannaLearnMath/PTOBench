@@ -410,6 +410,8 @@ def isolated_evaluate(arguments):
         warmup, rounds = common.benchmark_sizes(case)
         audit_round = secrets.randbelow(rounds) if (use_referee and rounds > 0) else None
         metadata['devices'] = devices
+        if os.environ.get('PTOBENCH_INTERNAL_REBUILD_REF_CONTRACT') == '1':
+            metadata['capture_ref_contract'] = True
         if audit_round is not None:
             metadata['audit_round'] = audit_round
         if fullstack_tuning is not None:

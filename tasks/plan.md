@@ -438,8 +438,8 @@ Detailed task specifications with acceptance criteria, verification commands, fi
 - [x] **Checkpoint 3**: Sandbox Non-Leakage & Agent CLI Ergonomics Verified
 
 #### Phase 4: `opt` Branch Baseline Isolation & Resumable Runner
-- [ ] Task 11: Implement `rebuild_opt_baselines.py` and initialize `/data2/ziruiwang/ptobench/sealed_assets_opt`
-- [ ] **Checkpoint 4**: Isolated `opt` Baseline Pipeline Verified
+- [x] Task 11: Implement `rebuild_opt_baselines.py` and initialize `/data2/ziruiwang/ptobench/sealed_assets_opt`
+- [x] **Checkpoint 4**: Isolated `opt` Baseline Pipeline Verified
 
 #### Phase 5: 4 Representative Cases Same-Condition Re-Test & Capability Audit
 - [ ] Task 12: Rebuild and certify `opt` baselines for the 4 representative `E1` target Cases

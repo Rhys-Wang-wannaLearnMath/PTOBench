@@ -317,14 +317,14 @@ All Python commands MUST use `/data1/home/ziruiwang/pypto-lib/.venv-official/bin
 **Description:** Create `evaluator/rebuild_opt_baselines.py` to: (1) `--init-sealed-root`: create `/data2/ziruiwang/ptobench/sealed_assets_opt` by hardlinking immutable `fixtures/*/in/*.pt`, `fixtures/*/out/*.pt`, `manifest.json`, `ref/`, `oracle/`, `official/`, and `evaluate.py` from `/data2/ziruiwang/ptobench/sealed_assets` (`0 GiB` duplicate tensor disk usage; `dev`/`clean` `/data2/ziruiwang/ptobench/sealed_assets` never mutated); (2) run `Ref` (`sealed/ref/ref_npu.py`) with unmodified default toolchain + Case default `compiler_tuning` under the new external `libptobench_referee.so` timer (`warmup=5, iterations=10`), validating against existing sealed `fixtures/*/out/*.pt` (`--timing-only`, skipping multi-hour CPU `oracle.py` recomputation), writing new-inode `ref_performance.json` & `certification.json` into `sealed_assets_opt`, recording `opt_baseline_ledger.jsonl` (`--resume` supported), and optionally syncing metadata JSONs to repo `sealed_assets/` on `opt` (`--sync-repo-metadata`). Update `common.sealed_root()` default fallback if needed while honoring `PTOBENCH_SEALED_ROOT`.
 
 **Acceptance criteria:**
-- [ ] `--init-sealed-root` creates `/data2/ziruiwang/ptobench/sealed_assets_opt` sharing hardlinked `.pt` fixture inodes with `/data2/ziruiwang/ptobench/sealed_assets`, while writing `ref_performance.json` / `certification.json` creates distinct inodes (`st_ino` differs from `/data2/ziruiwang/ptobench/sealed_assets`).
-- [ ] Re-running `rebuild_opt_baselines.py --resume` skips already-certified `opt` Cases cleanly, and `--cases` runs an explicit comma-separated or file-listed subset.
-- [ ] `/data2/ziruiwang/ptobench/sealed_assets` SHA-256 and mtime of `ref_performance.json` remain 100% unchanged after running `rebuild_opt_baselines.py`.
+- [x] `--init-sealed-root` creates `/data2/ziruiwang/ptobench/sealed_assets_opt` sharing hardlinked `.pt` fixture inodes with `/data2/ziruiwang/ptobench/sealed_assets`, while writing `ref_performance.json` / `certification.json` creates distinct inodes (`st_ino` differs from `/data2/ziruiwang/ptobench/sealed_assets`).
+- [x] Re-running `rebuild_opt_baselines.py --resume` skips already-certified `opt` Cases cleanly, and `--cases` runs an explicit comma-separated or file-listed subset.
+- [x] `/data2/ziruiwang/ptobench/sealed_assets` SHA-256 and mtime of `ref_performance.json` remain 100% unchanged after running `rebuild_opt_baselines.py`.
 
 **Verification:**
-- [ ] Tests pass: `PYTHONPATH=.:evaluator:evaluator/tests /data1/home/ziruiwang/pypto-lib/.venv-official/bin/python -m unittest evaluator/tests/test_rebuild_opt_baselines.py -v`
-- [ ] Build succeeds: `PYTHONPATH=.:evaluator:evaluator/tests /data1/home/ziruiwang/pypto-lib/.venv-official/bin/python -m py_compile evaluator/rebuild_opt_baselines.py`
-- [ ] Manual check: Dry-run / smoke-run `rebuild_opt_baselines.py` on 1 `profile_validation` Case and verify inode separation (`stat -c %i`) between `sealed_assets` and `sealed_assets_opt`.
+- [x] Tests pass: `PYTHONPATH=.:evaluator:evaluator/tests /data1/home/ziruiwang/pypto-lib/.venv-official/bin/python -m unittest evaluator/tests/test_rebuild_opt_baselines.py -v`
+- [x] Build succeeds: `PYTHONPATH=.:evaluator:evaluator/tests /data1/home/ziruiwang/pypto-lib/.venv-official/bin/python -m py_compile evaluator/rebuild_opt_baselines.py`
+- [x] Manual check: Dry-run / smoke-run `rebuild_opt_baselines.py` on 1 `profile_validation` Case and verify inode separation (`stat -c %i`) between `sealed_assets` and `sealed_assets_opt`.
 
 **Dependencies:** Task 3, Task 4
 
@@ -339,9 +339,9 @@ All Python commands MUST use `/data1/home/ziruiwang/pypto-lib/.venv-official/bin
 ---
 
 ## Checkpoint 4: After Task 11 (Isolated `opt` Baseline Pipeline)
-- [ ] `/data2/ziruiwang/ptobench/sealed_assets_opt` initialized with `0 GiB` duplicate `.pt` overhead
-- [ ] Original `/data2/ziruiwang/ptobench/sealed_assets` verified 100% unmodified
-- [ ] Resumable `--timing-only` `opt` baseline certification passes Session preflight end-to-end
+- [x] `/data2/ziruiwang/ptobench/sealed_assets_opt` initialized with `0 GiB` duplicate `.pt` overhead
+- [x] Original `/data2/ziruiwang/ptobench/sealed_assets` verified 100% unmodified
+- [x] Resumable `--timing-only` `opt` baseline certification passes Session preflight end-to-end
 
 ---
 

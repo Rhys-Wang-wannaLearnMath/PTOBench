@@ -68,7 +68,8 @@ def clean_environment(environment=None, *, agent=False):
     result = {k: v for k, v in original.items() if k in allowed or k.startswith(prefixes)}
     # Never let an inherited interpreter startup hook run outside the policy.
     for key in ('PTOBENCH_BWRAP', 'PTOBENCH_SANDBOX', 'PTOBENCH_WORKER',
-                'PTOBENCH_ACTION_START_FD', 'PYPTO_PROVIDER_API_KEY'):
+                'PTOBENCH_ACTION_START_FD', 'PYPTO_PROVIDER_API_KEY',
+                'PTOBENCH_INTERNAL_REBUILD_REF_CONTRACT'):
         result.pop(key, None)
     if agent:
         for key in ('http_proxy', 'https_proxy', 'HTTP_PROXY', 'HTTPS_PROXY', 'NO_PROXY', 'no_proxy'):

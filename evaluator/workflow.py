@@ -262,9 +262,10 @@ def evaluate_candidate(
             for spec in specs if hasattr(spec, "shape")
         )
         contract = None
+        capture_ref_contract = bool(metadata and metadata.get('capture_ref_contract'))
         if directions_ready:
             contract = timing_policy.execution_contract(case, specs, runtime, input_identity)
-            if baseline["fixtures"][fixture_id].get("execution_contract") != contract:
+            if not capture_ref_contract and baseline["fixtures"][fixture_id].get("execution_contract") != contract:
                 raise RuntimeError(
                     f"Ref execution ABI/policy differs for {fixture_id}; "
                     "run maintenance prepare_ref.py --case <family.case> again"
@@ -291,6 +292,7 @@ def evaluate_candidate(
                 "metric": "effective", "unit": "us", "benchmark_enabled": benchmark,
                 "timing_policy": expected_timing_policy,
                 "execution_contract_sha256": contract["sha256"] if contract else None,
+                **({"execution_contract": contract} if capture_ref_contract and contract else {}),
                 "memory_planner": tuning["memory_planner"],
                 "analyze_auto_scopes_for_deps": tuning["analyze_auto_scopes_for_deps"],
                 "requested_warmup": warmup, "requested_rounds": rounds,
