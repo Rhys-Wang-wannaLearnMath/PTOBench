@@ -5,13 +5,14 @@ import hashlib
 import json
 
 
-POLICY_VERSION = "ptobench-execution-boundary-20261108-v3"
+POLICY_VERSION = "ptobench-execution-boundary-opt-v1"
 
 
 def policy(case: dict | None = None) -> dict:
     del case
     return {
         "version": POLICY_VERSION,
+        "timer_source": "external_cann_rts_referee_v1",
         "input_upload": "outside_execution_window",
         "initial_state_restore": "outside_execution_window",
         "final_validation_readback": "outside_execution_window",

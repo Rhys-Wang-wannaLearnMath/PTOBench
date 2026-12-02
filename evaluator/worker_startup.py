@@ -12,6 +12,12 @@ from pathlib import Path
 
 
 def install(metadata_path='/ptobench/worker.json'):
+    # Claim the one-shot referee C-ABI token before any Candidate code imports.
+    try:
+        import trusted_bench
+        trusted_bench.bootstrap()
+    except ImportError:
+        pass
     metadata = json.loads(Path(metadata_path).read_text())
     root = metadata.get('pto_isa_root')
     if root is None:

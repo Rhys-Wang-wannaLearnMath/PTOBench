@@ -13,6 +13,7 @@ from dataclasses import replace
 import json
 import os
 from pathlib import Path
+import secrets
 import shutil
 import socket
 import subprocess
@@ -222,6 +223,7 @@ class Validation:
         self.server.settimeout(.2)
         self.fixtures, self.outputs, self.compare = fixtures, outputs, compare
         self.validated = set()
+        self.validated_phases = {}
         self.failed = False
         self.error = None
         self.stop = threading.Event()
@@ -241,8 +243,11 @@ class Validation:
                     if len(raw) > 1024 * 1024:
                         raise ValueError('oversized validation request')
                     request = json.loads(raw)
-                    if set(request) != {'fixture', 'outputs'}:
+                    if not isinstance(request, dict) or not {'fixture', 'outputs'} <= set(request) <= {'fixture', 'outputs', 'phase'}:
                         raise ValueError('invalid validation fields')
+                    phase = request.get('phase', 'correctness')
+                    if phase not in ('correctness', 'bench_audit'):
+                        raise ValueError(f'invalid validation phase: {phase!r}')
                     fixture_id = request['fixture']
                     fixture, records = self.fixtures[fixture_id]
                     expected_specs = {r['name']: r for r in records}
@@ -275,6 +280,7 @@ class Validation:
                                     compare_fn=self.compare,
                                     inputs=Inputs(records, fixture, self.outputs))
                     self.validated.add(fixture_id)
+                    self.validated_phases.setdefault(fixture_id, set()).add(phase)
                     reply = {'passed': True}
                 except Exception as error:
                     self.failed = True
@@ -382,10 +388,18 @@ def isolated_evaluate(arguments):
         shutil.copyfile(p, public / p.name)
     shutil.copyfile(case_dir / case['comparator'], public / Path(case['comparator']).name)
     validation = Validation(private, fixtures, list(compare), compare)
+    referee = None
     try:
         profile = common._environment_profile(case)
         devices = isolation.device_mapping(runtime)
+        mode = os.environ.get('PYPTO_BENCH_PROFILE', 'clean')
+        benchmark_phase = arguments['phase'] in {'all', 'performance'}
+        use_referee = (mode == 'clean' and profile.get('platform') != 'cpu' and benchmark_phase)
+        warmup, rounds = common.benchmark_sizes(case)
+        audit_round = secrets.randbelow(rounds) if (use_referee and rounds > 0) else None
         metadata['devices'] = devices
+        if audit_round is not None:
+            metadata['audit_round'] = audit_round
         sys.path.insert(0, str(common.BENCHMARK_ROOT))
         from modes._shared.profile_identity import collect as collect_device_identity
         device_identity_before = collect_device_identity(devices)
@@ -412,6 +426,14 @@ def isolated_evaluate(arguments):
             for headers in ('include', 'pkg_inc'):
                 if (pinned / headers).is_dir():
                     view.add(pinned / headers)
+        if use_referee:
+            import referee_build
+            import referee_host
+            referee_lib = referee_build.ensure_built()
+            referee_build.verify_binary(referee_lib)
+            referee = referee_host.RefereeHost()
+            view.add(referee_lib, '/ptobench/trusted/libptobench_referee.so')
+            view.add(referee.socket_path, '/ptobench/referee.sock')
         isolation.runtime_mounts(view, runtime_tree)
         view.add(context / 'case.json', case_dir / 'case.json')
         view.add(public, source)
@@ -443,18 +465,22 @@ def isolated_evaluate(arguments):
         sys.path.insert(0, str(common.BENCHMARK_ROOT))
         from modes._shared.profile_environment import isolated_environment
         env = isolated_environment(env, devices)
-        if metadata.get('pto_isa_root'):
+        if metadata.get('pto_isa_root') or use_referee:
             from worker_startup import sitecustomize_source
             startup = private / 'python_startup'
             startup.mkdir()
             (startup / 'sitecustomize.py').write_text(sitecustomize_source())
             view.add(startup, '/ptobench/python_startup')
             env['PYTHONPATH'] = '/ptobench/python_startup:' + env['PYTHONPATH']
+        if use_referee and referee is not None:
+            env['LD_PRELOAD'] = '/ptobench/trusted/libptobench_referee.so'
+            env['PTOBENCH_REFEREE_SOCK'] = '/ptobench/referee.sock'
+            env['PTOBENCH_REFEREE_TOKEN'] = referee.token_hex
+            env['PTOBENCH_REFEREE_STRICT'] = '1'
         env.update(PTOBENCH_WORKER='1', PTOBENCH_WORKER_METADATA='/ptobench/worker.json',
                    PTOBENCH_VALIDATION_SOCKET='/ptobench/validation.sock',
                    PTOBENCH_WORKER_WIRE='/ptobench/wire')
         # The environment was already bootstrapped by the trusted evaluate entry.
-        mode = os.environ.get('PYPTO_BENCH_PROFILE', 'clean')
         argv = [sys.executable, str(common.BENCHMARK_ROOT / 'evaluator/evaluate.py'),
                 '--case', case['case_id'], '--candidate', str(candidate), '--phase', arguments['phase'],
                 '--profile-mode', mode, '--result', '/ptobench/result/summary.json']
@@ -488,6 +514,83 @@ def isolated_evaluate(arguments):
             for run in runs:
                 detail = validation.error or run.get('error') or 'was not performed'
                 run.update(passed=False, error=f'trusted output validation: {detail}')
+        if use_referee and referee is not None:
+            host_baseline = common.read_json(sealed / 'ref_performance.json')
+            expected_ranks = len(devices['physical']) if devices else 1
+            for run in runs:
+                fid = run['fixture_id']
+                phases_ok = validation.validated_phases.get(fid, set())
+                missing_phases = sorted({'correctness', 'bench_audit'} - phases_ok)
+                if missing_phases:
+                    detail = validation.error or f'missing validated phases: {missing_phases}'
+                    run.update(
+                        passed=False,
+                        error=f'trusted referee validation: {detail}',
+                        raw_samples_effective_us=[],
+                        samples_effective_us=[],
+                        raw_samples_device_us=[],
+                        samples_device_us=[],
+                        median_effective_us=None,
+                        mean_effective_us=None,
+                        speedup=None,
+                        mean_speedup=None,
+                    )
+                    continue
+                if not run.get('passed'):
+                    continue
+                worker_pre_staged = True if expected_ranks == 1 else bool(
+                    run.get('measurement_config', {}).get('pre_staged', False)
+                )
+                ref_summary = referee.summarize(
+                    warmup=warmup,
+                    rounds=rounds,
+                    expected_ranks=expected_ranks,
+                    audit_round=audit_round,
+                    pre_staged=worker_pre_staged,
+                )
+                if not ref_summary.passed:
+                    run.update(
+                        passed=False,
+                        error=f'trusted referee: {ref_summary.error}',
+                        raw_samples_effective_us=[],
+                        samples_effective_us=[],
+                        raw_samples_device_us=[],
+                        samples_device_us=[],
+                        median_effective_us=None,
+                        mean_effective_us=None,
+                        speedup=None,
+                        mean_speedup=None,
+                    )
+                    continue
+                # Authoritative overwrite: never trust worker-reported timing JSON.
+                ref_fixture = host_baseline['fixtures'][fid]
+                ref_median = ref_fixture['median_effective_us']
+                ref_mean = ref_fixture['mean_effective_us']
+                run['raw_samples_effective_us'] = list(ref_summary.samples_effective_us)
+                run['samples_effective_us'] = list(ref_summary.samples_effective_us)
+                run['raw_samples_device_us'] = list(ref_summary.samples_device_us)
+                run['samples_device_us'] = list(ref_summary.samples_device_us)
+                run['median_effective_us'] = ref_summary.median_effective_us
+                run['mean_effective_us'] = ref_summary.mean_effective_us
+                run['ref_median_effective_us'] = ref_median
+                run['ref_mean_effective_us'] = ref_mean
+                run['speedup'] = (
+                    ref_median / ref_summary.median_effective_us
+                    if ref_summary.median_effective_us else None
+                )
+                run['mean_speedup'] = (
+                    ref_mean / ref_summary.mean_effective_us
+                    if ref_summary.mean_effective_us else None
+                )
+                if isinstance(run.get('measurement_config'), dict):
+                    run['measurement_config']['actual_warmup'] = warmup
+                    run['measurement_config']['actual_rounds'] = rounds
+                    run['measurement_config']['timer_source'] = 'external_cann_rts_referee_v1'
+                run['referee'] = {
+                    'timer_source': 'external_cann_rts_referee_v1',
+                    'audit_round': audit_round,
+                    'per_round': ref_summary.per_round_details,
+                }
         manifest = summary.get('build_manifest', [])
         if (not isinstance(manifest, list) or any(not isinstance(item, dict) for item in manifest)
                 or (len(runs) > 1 and (len(manifest) != len(runs)
@@ -512,12 +615,14 @@ def isolated_evaluate(arguments):
                 run['_build_dir'] = build
         return runs
     finally:
+        if referee is not None:
+            referee.close()
         validation.close()
 
 
 @contextlib.contextmanager
-def bridge(fixture_id):
-    """Worker-only hooks: keep original dispatch/readback/timing sequence."""
+def bridge(fixture_id, *, audit_round=None, reset_input_names=None):
+    """Worker-only hooks: trusted validation bridge + external referee benchmark driver."""
     import golden.runner as runner
     originals = {name: getattr(runner, name) for name in ('_require_files', '_compute_golden', '_validate')}
     def require_inputs(data_dir, required):
@@ -526,7 +631,7 @@ def bridge(fixture_id):
         # Non-None triggers the existing correctness dispatch and resident
         # readback; no expected values or private tensors enter this process.
         return {}
-    def validate(tensor_specs, tensors, golden_outputs, rtol, atol, compare_fn, scalar_specs_eff=None):
+    def send_validation(tensor_specs, tensors, phase):
         wire = Path(os.environ['PTOBENCH_WORKER_WIRE'])
         outputs = {}
         for i, spec in enumerate(s for s in tensor_specs if s.is_output):
@@ -534,19 +639,36 @@ def bridge(fixture_id):
             leaf = f'{i}.bin'
             value.reshape(-1).view(torch.uint8).numpy().tofile(wire / leaf)
             outputs[spec.name] = {'file': leaf, 'shape': list(value.shape), 'dtype': str(value.dtype)}
+        payload = {'fixture': fixture_id, 'outputs': outputs, 'phase': phase}
         with socket.socket(socket.AF_UNIX) as connection:
             connection.connect(os.environ['PTOBENCH_VALIDATION_SOCKET'])
-            connection.sendall((json.dumps({'fixture': fixture_id, 'outputs': outputs}) + '\n').encode())
+            connection.sendall((json.dumps(payload) + '\n').encode())
             reply = json.loads(connection.makefile('rb').readline(1024 * 1024))
         if not reply['passed']:
             raise AssertionError(reply.get('error', 'trusted validation failed'))
+    def validate(tensor_specs, tensors, golden_outputs, rtol, atol, compare_fn, scalar_specs_eff=None):
+        send_validation(tensor_specs, tensors, 'correctness')
+    def audit_validate(tensor_specs, audit_tensors, scalar_specs_eff, round_index):
+        del scalar_specs_eff, round_index
+        send_validation(tensor_specs, audit_tensors, 'bench_audit')
     runner._require_files = require_inputs
     # Agent profiles retain the pre-existing no-validation/readback policy.
-    if os.environ.get('PTOBENCH_SKIP_CORRECTNESS') != '1':
+    skip_correctness = os.environ.get('PTOBENCH_SKIP_CORRECTNESS') == '1'
+    if not skip_correctness:
         runner._compute_golden = expected_marker
         runner._validate = validate
+    bench_ctx = contextlib.nullcontext()
+    if not skip_correctness:
+        import trusted_bench
+        if trusted_bench.is_active() or trusted_bench.bootstrap():
+            bench_ctx = trusted_bench.install_runner_hooks(
+                audit_round=audit_round,
+                audit_validate=audit_validate,
+                reset_input_names=reset_input_names,
+            )
     try:
-        yield
+        with bench_ctx:
+            yield
     finally:
         for name, value in originals.items():
             setattr(runner, name, value)

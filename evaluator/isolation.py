@@ -576,7 +576,7 @@ def copy_runtime(destination):
                    *(f'modes/{name}' for name in RUNTIME_MODE_DIRS)]
     for directory in directories:
         for source in (common.BENCHMARK_ROOT / directory).glob('*.py'):
-            if source.name == 'sandbox_supervisor.py':
+            if source.name in ('sandbox_supervisor.py', 'referee_host.py'):
                 continue
             target = destination / directory / source.name
             target.parent.mkdir(parents=True, exist_ok=True)

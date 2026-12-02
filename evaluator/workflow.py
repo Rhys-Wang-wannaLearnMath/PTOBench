@@ -79,11 +79,20 @@ def prepare_ref(
             updates, benchmark=True, reset_inputs=reset_inputs,
             warmup=warmup, rounds=rounds,
         ):
-            result = run(
-                fn=program, specs=specs, config=runtime, compare_fn=compare,
-                golden_fn=lambda values: oracle_golden(oracle, values),
-                capture_outputs=True,
+            import trusted_bench
+            ref_bench_ctx = (
+                trusted_bench.install_runner_hooks(
+                    reset_input_names=case.get("state", {}).get("initial_state", []),
+                )
+                if (trusted_bench.is_active() or trusted_bench.bootstrap())
+                else nullcontext()
             )
+            with ref_bench_ctx:
+                result = run(
+                    fn=program, specs=specs, config=runtime, compare_fn=compare,
+                    golden_fn=lambda values: oracle_golden(oracle, values),
+                    capture_outputs=True,
+                )
         if not result.passed:
             raise RuntimeError(f"Ref failed on {fixture_id}: {result.error}")
         resolved_tuning_by_fixture[fixture_id] = runtime._ptobench_tuning_record
@@ -189,6 +198,7 @@ def evaluate_candidate(
     for fixture_id in fixture_ids(sealed, case):
         fixture = sealed / "fixtures" / fixture_id
         worker = os.environ.get('PTOBENCH_WORKER') == '1'
+        metadata = None
         if worker:
             from candidate_execution import worker_specs, bridge
             metadata = common.read_json(Path(os.environ['PTOBENCH_WORKER_METADATA']))
@@ -205,7 +215,15 @@ def evaluate_candidate(
             "fn": program, "specs": specs, "config": runtime,
             "compare_fn": compare, "golden_data": str(fixture),
         }
-        with fixture_build_root(case, fixture_id), (bridge(fixture_id) if worker else nullcontext()), execution_record.observe_runtime(runtime), common.environment_scope(
+        bridge_ctx = (
+            bridge(
+                fixture_id,
+                audit_round=metadata.get('audit_round') if metadata else None,
+                reset_input_names=case.get('state', {}).get('initial_state', []),
+            )
+            if worker else nullcontext()
+        )
+        with fixture_build_root(case, fixture_id), bridge_ctx, execution_record.observe_runtime(runtime), common.environment_scope(
             updates, benchmark=benchmark, reset_inputs=reset_inputs,
             warmup=warmup, rounds=rounds,
         ), pair_dispatches(
@@ -253,6 +271,7 @@ def evaluate_candidate(
                 "requested_warmup": warmup, "requested_rounds": rounds,
                 "actual_warmup": getattr(result.bench, 'warmup', None),
                 "actual_rounds": getattr(result.bench, 'rounds', None),
+                "pre_staged": getattr(result.bench, 'pre_staged', None),
                 "reset_inputs": reset_inputs,
                 "tuning": getattr(runtime, "_ptobench_tuning_record", None),
             },
