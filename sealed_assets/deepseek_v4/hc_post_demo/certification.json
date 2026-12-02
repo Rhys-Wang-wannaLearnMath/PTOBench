@@ -5,7 +5,8 @@
   "ref_output_cache": "ready",
   "cpu_oracle_role": "one_time_ref_certification",
   "timing_policy": {
-    "version": "ptobench-execution-boundary-20261108-v3",
+    "version": "ptobench-execution-boundary-opt-v1",
+    "timer_source": "external_cann_rts_referee_v1",
     "input_upload": "outside_execution_window",
     "initial_state_restore": "outside_execution_window",
     "final_validation_readback": "outside_execution_window",
@@ -18,7 +19,7 @@
     "config_sha256": "b98ce7f90cad6cf3c216ec357945b53c29722f20ad4c929505009c92f57ba6ee",
     "comparator_sha256": "412f83eb1b26e946c9f9dfd4ccd2fb98c1ea772f6223bf277d2b779bc85b1b72",
     "environment_sha256": "12769f86e1ac3012fd9dea35d72fe9003bd1c163c81e00531e2fb72e11392bbe",
-    "tuning_policy_sha256": "15bd0301d6d6d9939beacf7c9e535542d7c6a3999e4da731f7b00c5bd2c032f5"
+    "tuning_policy_sha256": "9a66eae7d0c4b5008a047c61a917697f72ad4233977c887d7a58fac05586c088"
   },
-  "tuning_evidence": "runs/all_case_boundary_repair_20261108/case_results/deepseek_v4__hc_post_demo.json"
+  "tuning_evidence": "deepseek_v4/hc_post_demo/ref_performance.json#fixtures"
 }

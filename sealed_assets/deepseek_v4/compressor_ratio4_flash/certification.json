@@ -5,7 +5,8 @@
   "ref_output_cache": "ready",
   "cpu_oracle_role": "one_time_ref_certification",
   "timing_policy": {
-    "version": "ptobench-execution-boundary-20261108-v3",
+    "version": "ptobench-execution-boundary-opt-v1",
+    "timer_source": "external_cann_rts_referee_v1",
     "input_upload": "outside_execution_window",
     "initial_state_restore": "outside_execution_window",
     "final_validation_readback": "outside_execution_window",
@@ -18,7 +19,7 @@
     "config_sha256": "c044d8e20045e0e2f113d67a1bb78b05caccb2aa2c1233b18a293445bfd1a7de",
     "comparator_sha256": "ad6a3169d5f38ba52e66cf8ab7dd4583a2e963e2d6ecf750989543ed5f794bde",
     "environment_sha256": "27eb7f74b58c10d121e7aeac13b473ed952dbbe344f8e72e42004e3f938ccd95",
-    "tuning_policy_sha256": "e1167bf233a69663ba8c040e69944ec8868f9e52485898a6f5d6883e91d497e4"
+    "tuning_policy_sha256": "5793a6f4b2071bbaa9d383858d7e17f1a08c0f982ec91dc623df5197d26e4ed3"
   },
-  "tuning_evidence": "runs/all_case_boundary_repair_20261108/case_results/deepseek_v4__compressor_ratio4_flash.json"
+  "tuning_evidence": "deepseek_v4/compressor_ratio4_flash/ref_performance.json#fixtures"
 }

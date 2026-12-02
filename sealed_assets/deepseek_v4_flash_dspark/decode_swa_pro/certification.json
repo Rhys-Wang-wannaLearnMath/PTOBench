@@ -5,7 +5,8 @@
   "ref_output_cache": "ready",
   "cpu_oracle_role": "one_time_ref_certification",
   "timing_policy": {
-    "version": "ptobench-execution-boundary-20261108-v3",
+    "version": "ptobench-execution-boundary-opt-v1",
+    "timer_source": "external_cann_rts_referee_v1",
     "input_upload": "outside_execution_window",
     "initial_state_restore": "outside_execution_window",
     "final_validation_readback": "outside_execution_window",
@@ -18,7 +19,7 @@
     "config_sha256": "c3b9a6037fe6615ff4051a10ea744cb3fb6e4a6e8e33eaebddbbd1302d444e01",
     "comparator_sha256": "2521bc6e0146773d52ea3895b7cb1779b0954ab57cd79ed89a2b03aac3bb6fa9",
     "environment_sha256": "2e54203f51ba45b02fbc0dc5b4fd2e91706ed421c8740d554573bf39719b1f7c",
-    "tuning_policy_sha256": "8e4ee8b2cda450badfab83eacbdaac3d6897bbabaebbb326e172160935f06bff"
+    "tuning_policy_sha256": "4dd1b711c6d4a1ef44b423f5afe78b893eee003d1a718643577bfe21d2d5ebf4"
   },
-  "tuning_evidence": "runs/all_case_boundary_repair_20261108/case_results/deepseek_v4_flash_dspark__decode_swa_pro.json"
+  "tuning_evidence": "deepseek_v4_flash_dspark/decode_swa_pro/ref_performance.json#fixtures"
 }

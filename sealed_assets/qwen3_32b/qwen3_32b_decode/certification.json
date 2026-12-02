@@ -5,7 +5,8 @@
   "ref_output_cache": "ready",
   "cpu_oracle_role": "one_time_ref_certification",
   "timing_policy": {
-    "version": "ptobench-execution-boundary-20261108-v3",
+    "version": "ptobench-execution-boundary-opt-v1",
+    "timer_source": "external_cann_rts_referee_v1",
     "input_upload": "outside_execution_window",
     "initial_state_restore": "outside_execution_window",
     "final_validation_readback": "outside_execution_window",
@@ -18,7 +19,7 @@
     "config_sha256": "2104cd30927857e5f61e9425ad649bfeb29c3ff2add2cd42134ba24dacb54139",
     "comparator_sha256": "f91b2223f03d901e4e3fad572a429194f4390b4d96fbea0314b21df0ce2951ad",
     "environment_sha256": "12769f86e1ac3012fd9dea35d72fe9003bd1c163c81e00531e2fb72e11392bbe",
-    "tuning_policy_sha256": "67156043e6d6c98c96aa0b672a8ac2d31bf23a6b5cb6746245b1615311736fcd"
+    "tuning_policy_sha256": "f98c9ee4dfd11a04c12627c80b63e8d1928d96ff3d1ed58193fe23f27f115f5b"
   },
-  "tuning_evidence": "runs/all_case_boundary_repair_20261108/case_results/qwen3_32b__qwen3_32b_decode.json"
+  "tuning_evidence": "qwen3_32b/qwen3_32b_decode/ref_performance.json#fixtures"
 }

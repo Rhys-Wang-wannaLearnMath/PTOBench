@@ -11,7 +11,8 @@
     "fixture_000": {
       "execution_contract": {
         "timing_policy": {
-          "version": "ptobench-execution-boundary-20261108-v3",
+          "version": "ptobench-execution-boundary-opt-v1",
+          "timer_source": "external_cann_rts_referee_v1",
           "input_upload": "outside_execution_window",
           "initial_state_restore": "outside_execution_window",
           "final_validation_readback": "outside_execution_window",
@@ -93,38 +94,54 @@
             "direction": "out"
           }
         ],
-        "sha256": "d64f9442fe5cbf13d6346da4b07433e05e835500731fb04347f8514873479451"
+        "sha256": "d46727c30de206582e867cf5055abbd83985ccfef8cdf94801f6f2c7ebff6b5e"
       },
       "raw_samples_effective_us": [
-        180.54,
-        180.08,
-        186.54,
-        180.24,
-        179.341,
-        186.119,
-        180.38,
-        185.059,
-        180.28,
-        179.6
+        421.79998755455017,
+        423.15998673439026,
+        447.7599859237671,
+        434.1000020503998,
+        428.62001061439514,
+        454.4200003147125,
+        423.61998558044434,
+        423.20001125335693,
+        429.85999584198,
+        426.1600077152252
       ],
       "samples_effective_us": [
-        180.54,
-        180.08,
-        186.54,
-        180.24,
-        179.341,
-        186.119,
-        180.38,
-        185.059,
-        180.28,
-        179.6
+        421.79998755455017,
+        423.15998673439026,
+        447.7599859237671,
+        434.1000020503998,
+        428.62001061439514,
+        454.4200003147125,
+        423.61998558044434,
+        423.20001125335693,
+        429.85999584198,
+        426.1600077152252
       ],
-      "median_effective_us": 180.32999999999998,
-      "mean_effective_us": 181.8179
+      "median_effective_us": 427.3900091648102,
+      "mean_effective_us": 431.26999735832214,
+      "cv_pct": 2.598,
+      "pre_staged": true,
+      "timer_source": "external_cann_rts_referee_v1",
+      "legacy_strace_median_us": 180.32999999999998,
+      "legacy_strace_mean_us": 181.8179,
+      "referee_diagnostics": {
+        "wall_floor_policy": "slack_v2_majority_gate",
+        "majority_threshold": 5,
+        "max_wall_minus_dev_us": 74.39,
+        "median_wall_minus_dev_us": 70.585,
+        "max_syncs_per_rank": 2,
+        "would_trigger_legacy_500us_count": 0,
+        "triggered_v2_floor_count": 0,
+        "transient_wall_spikes": 0
+      }
     }
   },
   "timing_policy": {
-    "version": "ptobench-execution-boundary-20261108-v3",
+    "version": "ptobench-execution-boundary-opt-v1",
+    "timer_source": "external_cann_rts_referee_v1",
     "input_upload": "outside_execution_window",
     "initial_state_restore": "outside_execution_window",
     "final_validation_readback": "outside_execution_window",
@@ -136,9 +153,9 @@
     "config_sha256": "535c216b45dca8f8c3ff3fc6f3c33226b83d77a2b3ab748fbb25bd1818c79223",
     "comparator_sha256": "5020cf9e1b07b45000ccd023999dea67943a7d4614a7292472ac36ec77af7174",
     "environment_sha256": "b162605b972bca1632ed1162d56a8250584a2dc4e3b9caa14054c79e7387524b",
-    "tuning_policy_sha256": "5add4ec8e68b599acdadbdbafb7e4efb2be5b0604f0c6475373c096c4589fe80"
+    "tuning_policy_sha256": "82c5fe5c7b5c81c014a2877e77f173d755bec9a8751432082af71bf4695aa307"
   },
-  "tuning_evidence": "runs/all_case_boundary_repair_20261108/case_results/deepseek_v4_flash_mtp__prefill_cp_zigzag_cp4_flash.json",
+  "tuning_evidence": "deepseek_v4_flash_mtp/prefill_cp_zigzag_cp4_flash/ref_performance.json#fixtures",
   "resolved_tuning": {
     "requested": {
       "memory_planner": "PYPTO",
@@ -151,7 +168,27 @@
       "ring_task_window": null,
       "ring_heap": null,
       "ring_dep_pool": null,
-      "aicpu_thread_num": null
+      "aicpu_thread_num": null,
+      "distributed_aicpu_thread_num": 0,
+      "distributed_num_sub_workers": 0,
+      "distributed_runtime": "tensormap_and_ringbuffer"
+    },
+    "fullstack": {
+      "pypto": {
+        "memory_planner": "PYPTO",
+        "analyze_auto_scopes_for_deps": false
+      },
+      "ptoas_flags": [],
+      "ccec_flags": [],
+      "ccec_aic_flags": [],
+      "ccec_aiv_flags": [],
+      "orch_cxx_flags": [],
+      "simpler": {},
+      "ir_override": {
+        "enabled": false,
+        "mode": "artifact",
+        "force_ptoas": false
+      }
     },
     "unresolved_runtime_defaults": [
       "ring_task_window",
@@ -183,7 +220,27 @@
         "ring_task_window": null,
         "ring_heap": null,
         "ring_dep_pool": null,
-        "aicpu_thread_num": null
+        "aicpu_thread_num": null,
+        "distributed_aicpu_thread_num": 0,
+        "distributed_num_sub_workers": 0,
+        "distributed_runtime": "tensormap_and_ringbuffer"
+      },
+      "fullstack": {
+        "pypto": {
+          "memory_planner": "PYPTO",
+          "analyze_auto_scopes_for_deps": false
+        },
+        "ptoas_flags": [],
+        "ccec_flags": [],
+        "ccec_aic_flags": [],
+        "ccec_aiv_flags": [],
+        "orch_cxx_flags": [],
+        "simpler": {},
+        "ir_override": {
+          "enabled": false,
+          "mode": "artifact",
+          "force_ptoas": false
+        }
       },
       "unresolved_runtime_defaults": [
         "ring_task_window",
