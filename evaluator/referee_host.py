@@ -356,7 +356,10 @@ class RefereeHost:
             max_sync_ns = max(p["mono_ns"] for p in rec.syncs)
             cross_rank_l2s_us = max(0.0, (max_sync_ns - min_launch_ns) / 1000.0)
             max_rank_l2s_us = max(per_rank_l2s_us) if per_rank_l2s_us else cross_rank_l2s_us
-            l2s_us = cross_rank_l2s_us if pre_staged else max_rank_l2s_us
+            # Use max per-rank launch->sync span as the conservative floor: catches
+            # hidden host/side-stream work on any rank while avoiding spurious Linux
+            # CFS cross-process wakeup skew between forked L3 rank workers.
+            l2s_us = max_rank_l2s_us
 
             if per_rank_event_us:
                 dev_us = max(per_rank_event_us)

@@ -352,14 +352,14 @@ All Python commands MUST use `/data1/home/ziruiwang/pypto-lib/.venv-official/bin
 **Description:** Run `evaluator/rebuild_opt_baselines.py` against `/data2/ziruiwang/ptobench/sealed_assets_opt` (and `--sync-repo-metadata` on `opt`) for the 4 mandatory acceptance Cases (`deepseek_v4.moe_combine_pro`, `deepseek_v3_2.deepseek_v3_2_decode_front_scope4_full`, `deepseek_v4.lm_head_tp2_pro`, `deepseek_v4.decode_o_proj_grouped`), verifying correctness against sealed `out/*.pt`, sample stability (`CV`), and `pto-launcher` Session preflight readiness.
 
 **Acceptance criteria:**
-- [ ] All 4 target Cases pass `Ref` correctness and external referee timing (`10` measured rounds after `5` warmups, `CV < 5%`) and publish `status: "ready"` in `sealed_assets_opt/<case>/{ref_performance,certification}.json`.
-- [ ] Baseline comparison ledger records `old_strace_median_us` vs `new_referee_median_us` for all 4 Cases (`moe_combine_pro`, `deepseek_v3_2_decode_front_scope4_full`, `lm_head_tp2_pro` TP2, `decode_o_proj_grouped`).
-- [ ] Session preflight (`launcher.preflight`) passes on all 4 Cases with `PTOBENCH_SEALED_ROOT=/data2/ziruiwang/ptobench/sealed_assets_opt`.
+- [x] All 4 target Cases pass `Ref` correctness and external referee timing (`10` measured rounds after `5` warmups, `CV < 5%`) and publish `status: "ready"` in `sealed_assets_opt/<case>/{ref_performance,certification}.json`.
+- [x] Baseline comparison ledger records `old_strace_median_us` vs `new_referee_median_us` for all 4 Cases (`moe_combine_pro`, `deepseek_v3_2_decode_front_scope4_full`, `lm_head_tp2_pro` TP2, `decode_o_proj_grouped`).
+- [x] Session preflight (`launcher.preflight`) passes on all 4 Cases with `PTOBENCH_SEALED_ROOT=/data2/ziruiwang/ptobench/sealed_assets_opt`.
 
 **Verification:**
-- [ ] Tests pass: `PTOBENCH_SEALED_ROOT=/data2/ziruiwang/ptobench/sealed_assets_opt PYTHONPATH=.:evaluator:evaluator/tests /data1/home/ziruiwang/pypto-lib/.venv-official/bin/python evaluator/verify_tuning.py --help` (and custom 4-case preflight check)
-- [ ] Build succeeds: `PTOBENCH_SEALED_ROOT=/data2/ziruiwang/ptobench/sealed_assets_opt PYTHONPATH=.:evaluator:evaluator/tests /data1/home/ziruiwang/pypto-lib/.venv-official/bin/python evaluator/rebuild_opt_baselines.py --cases deepseek_v4.moe_combine_pro,deepseek_v3_2.deepseek_v3_2_decode_front_scope4_full,deepseek_v4.lm_head_tp2_pro,deepseek_v4.decode_o_proj_grouped --resume --sync-repo-metadata`
-- [ ] Manual check: Inspect the 4 generated `ref_performance.json` files and confirm `timing_policy.version == "ptobench-execution-boundary-opt-v1"`.
+- [x] Tests pass: `PTOBENCH_SEALED_ROOT=/data2/ziruiwang/ptobench/sealed_assets_opt PYTHONPATH=.:evaluator:evaluator/tests /data1/home/ziruiwang/pypto-lib/.venv-official/bin/python evaluator/verify_tuning.py --help` (and custom 4-case preflight check)
+- [x] Build succeeds: `PTOBENCH_SEALED_ROOT=/data2/ziruiwang/ptobench/sealed_assets_opt PYTHONPATH=.:evaluator:evaluator/tests /data1/home/ziruiwang/pypto-lib/.venv-official/bin/python evaluator/rebuild_opt_baselines.py --cases deepseek_v4.moe_combine_pro,deepseek_v3_2.deepseek_v3_2_decode_front_scope4_full,deepseek_v4.lm_head_tp2_pro,deepseek_v4.decode_o_proj_grouped --resume --sync-repo-metadata`
+- [x] Manual check: Inspect the 4 generated `ref_performance.json` files and confirm `timing_policy.version == "ptobench-execution-boundary-opt-v1"`.
 
 **Dependencies:** Task 10, Task 11
 

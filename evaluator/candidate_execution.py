@@ -366,13 +366,26 @@ def isolated_evaluate(arguments):
     if set(invariants) & set(compare):
         raise RuntimeError('auxiliary invariants must not override public comparators')
     compare.update(invariants)
-    for fixture, records in fixtures.values():
+    output_canary_bytes = {}
+    for fixture_id, (fixture, records) in fixtures.items():
         tensors = {r['name'] for r in records if r['kind'] == 'tensor'}
         if not set(compare) <= tensors or not all(callable(fn) for fn in compare.values()):
             raise RuntimeError('invalid official validation outputs or comparators')
+        fx_canaries = {}
         for name in compare:
-            if not (fixture / 'out' / (name + '.pt')).is_file():
+            out_pt = fixture / 'out' / (name + '.pt')
+            if not out_pt.is_file():
                 raise RuntimeError(f'missing trusted validation tensor: {name}')
+            # Sparse zero-initialized outputs (e.g. dispatch_buf) rely on unwritten
+            # slots remaining 0.0 while computed slots are non-zero: wipe to 0x00
+            # before each round so stale values are destroyed without corrupting
+            # unwritten zero slots; use 0x5A canary for dense or all-zero outputs.
+            expected_t = torch.load(out_pt, map_location='cpu', weights_only=True)
+            has_zero = bool((expected_t == 0).any().item()) if expected_t.numel() else False
+            has_nonzero = bool((expected_t != 0).any().item()) if expected_t.numel() else False
+            fx_canaries[name] = 0x00 if (has_zero and has_nonzero) else 0x5A
+            del expected_t
+        output_canary_bytes[fixture_id] = fx_canaries
     private = candidate.parent / 'isolated_worker'
     partition = arguments.get('_fixture_partition')
     if partition:
@@ -414,6 +427,8 @@ def isolated_evaluate(arguments):
             metadata['capture_ref_contract'] = True
         if audit_round is not None:
             metadata['audit_round'] = audit_round
+        if output_canary_bytes:
+            metadata['output_canary_bytes'] = output_canary_bytes
         if fullstack_tuning is not None:
             metadata['fullstack_tuning'] = fullstack_tuning
         if overlays:
@@ -697,7 +712,7 @@ def isolated_evaluate(arguments):
 
 
 @contextlib.contextmanager
-def bridge(fixture_id, *, audit_round=None, reset_input_names=None):
+def bridge(fixture_id, *, audit_round=None, reset_input_names=None, output_canary_bytes=None):
     """Worker-only hooks: trusted validation bridge + external referee benchmark driver."""
     import golden.runner as runner
     originals = {name: getattr(runner, name) for name in ('_require_files', '_compute_golden', '_validate')}
@@ -741,6 +756,7 @@ def bridge(fixture_id, *, audit_round=None, reset_input_names=None):
                 audit_round=audit_round,
                 audit_validate=audit_validate,
                 reset_input_names=reset_input_names,
+                output_canary_bytes=output_canary_bytes,
             )
     try:
         with bench_ctx:

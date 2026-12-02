@@ -442,7 +442,7 @@ Detailed task specifications with acceptance criteria, verification commands, fi
 - [x] **Checkpoint 4**: Isolated `opt` Baseline Pipeline Verified
 
 #### Phase 5: 4 Representative Cases Same-Condition Re-Test & Capability Audit
-- [ ] Task 12: Rebuild and certify `opt` baselines for the 4 representative `E1` target Cases
+- [x] Task 12: Rebuild and certify `opt` baselines for the 4 representative `E1` target Cases
 - [ ] Task 13: Execute same-condition `E1_opt_basic__deepseek-flash` optimization runs on all 4 Cases
 - [ ] Task 14: Build `audit_opt_runs.py` and generate the 4-Case comparison and capability-usage report
 - [ ] **Checkpoint 5**: Full Acceptance Closed-Loop Complete

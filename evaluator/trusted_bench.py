@@ -155,10 +155,10 @@ class TrustedBenchStats:
         return list(self.effective_us)
 
 
-def _poison_host_tensor(tensor: torch.Tensor) -> None:
+def _poison_host_tensor(tensor: torch.Tensor, byte_val: int = CANARY_BYTE) -> None:
     if tensor.numel() == 0:
         return
-    tensor.reshape(-1).view(torch.uint8).fill_(CANARY_BYTE)
+    tensor.reshape(-1).view(torch.uint8).fill_(byte_val & 0xFF)
 
 
 def _strip_ssa(name: str) -> str:
@@ -302,12 +302,14 @@ def _run_l2_prestaged(
     reset_input_names: set[str] | None = None,
     audit_round: int | None = None,
     audit_validate: Callable[[list[Any], dict[str, torch.Tensor], dict[str, Any], int], None] | None = None,
+    output_canary_bytes: dict[str, int] | None = None,
 ) -> TrustedBenchStats:
     import golden.runner as gr
     from pypto.runtime import ChipWorker
 
     tensor_specs = [s for s in specs if hasattr(s, "shape")]
     reset_names = set(reset_input_names or ())
+    canary_map = dict(output_canary_bytes or {})
     enable_sdma = bool(getattr(compiled, "runtime_config", {}).get("enable_sdma", False))
     audit_targets = _audit_round_set(rounds, audit_round)
     audit_validated: list[int] = []
@@ -329,7 +331,7 @@ def _run_l2_prestaged(
 
             for r in range(warmup + rounds):
                 is_measured = r >= warmup
-                # Outside timing window: restore inout/initial_state & poison pure `out` HBM with 0x5A.
+                # Outside timing window: restore inout/initial_state & wipe/poison pure `out` HBM.
                 if before_launch is not None:
                     before_launch()
                     for spec in tensor_specs:
@@ -342,11 +344,12 @@ def _run_l2_prestaged(
                     for spec in tensor_specs:
                         if spec.direction == "out":
                             dt = dev_tensors[spec.name]
-                            if not _BRIDGE.device_memset(dt.data_ptr, dt.nbytes, CANARY_BYTE):
+                            byte_val = int(canary_map.get(spec.name, CANARY_BYTE)) & 0xFF
+                            if not _BRIDGE.device_memset(dt.data_ptr, dt.nbytes, byte_val):
                                 buf = canary_cache.get(spec.name)
                                 if buf is None:
                                     buf = torch.empty(spec.shape, dtype=spec.dtype)
-                                    _poison_host_tensor(buf)
+                                    _poison_host_tensor(buf, byte_val)
                                     canary_cache[spec.name] = buf
                                 worker.copy_to(dt.data_ptr, buf.data_ptr(), dt.nbytes)
 
@@ -405,12 +408,14 @@ def _run_l3_prestaged(
     reset_persistent_windows: bool = False,
     audit_round: int | None = None,
     audit_validate: Callable[[list[Any], dict[str, torch.Tensor], dict[str, Any], int], None] | None = None,
+    output_canary_bytes: dict[str, int] | None = None,
 ) -> TrustedBenchStats:
     import golden.runner as gr
 
     gr._share_in_place(tensors)
     tensor_specs = [s for s in specs if hasattr(s, "shape")]
     reset_names = set(reset_input_names or ())
+    canary_map = dict(output_canary_bytes or {})
     dist_cfg = getattr(cfg, "distributed_config", None)
     world_size = len(dist_cfg.device_ids) if dist_cfg is not None else 1
     stackable_names = _rank_sliced_param_names(compiled, specs, world_size)
@@ -458,17 +463,18 @@ def _run_l3_prestaged(
                     for spec in tensor_specs:
                         if spec.direction != "out":
                             continue
+                        byte_val = int(canary_map.get(spec.name, CANARY_BYTE)) & 0xFF
                         if spec.name in stacked_handles:
                             st = stacked_handles[spec.name]
                             buf = canary_hosts.get(spec.name)
                             if buf is None:
                                 buf = torch.empty(spec.shape, dtype=spec.dtype)
-                                _poison_host_tensor(buf)
+                                _poison_host_tensor(buf, byte_val)
                                 canary_hosts[spec.name] = buf
                             for rank, (shard, wid) in enumerate(zip(st.shards, st.worker_ids, strict=True)):
                                 rt.copy_to(shard.data_ptr, buf[rank].data_ptr(), shard.nbytes, worker_id=wid)
                         else:
-                            _poison_host_tensor(tensors[spec.name])
+                            _poison_host_tensor(tensors[spec.name], byte_val)
 
                 t0 = time.perf_counter_ns()
                 _BRIDGE.begin_round(r)
@@ -527,8 +533,9 @@ def _run_l3_resident_trusted(
     reset_persistent_windows: bool = False,
     audit_round: int | None = None,
     audit_validate: Callable[[list[Any], dict[str, torch.Tensor], dict[str, Any], int], None] | None = None,
+    output_canary_bytes: dict[str, int] | None = None,
 ) -> TrustedBenchStats | None:
-    """Resident L3 path instrumented with Referee rounds, 0x5A poisoning & bench_audit."""
+    """Resident L3 path instrumented with Referee rounds, canary poisoning & bench_audit."""
     import golden.runner as gr
 
     bench = gr._bench_enabled() if benchmark_enabled is None else benchmark_enabled
@@ -548,6 +555,7 @@ def _run_l3_resident_trusted(
     audit_validated: list[int] = []
     eff_samples: list[float] = []
     canary_hosts: dict[str, torch.Tensor] = {}
+    canary_map = dict(output_canary_bytes or {})
 
     with compiled.prepare(
         cfg, persistent=True, reset_persistent_windows=reset_persistent_windows
@@ -580,12 +588,13 @@ def _run_l3_resident_trusted(
                 for spec in tensor_specs:
                     if spec.direction != "out":
                         continue
+                    byte_val = int(canary_map.get(spec.name, CANARY_BYTE)) & 0xFF
                     if spec.name in resident_map:
                         h, is_stacked, wid = resident_map[spec.name]
                         buf = canary_hosts.get(spec.name)
                         if buf is None:
                             buf = torch.empty(spec.shape, dtype=spec.dtype)
-                            _poison_host_tensor(buf)
+                            _poison_host_tensor(buf, byte_val)
                             canary_hosts[spec.name] = buf
                         if is_stacked:
                             for rank, (shard, swid) in enumerate(zip(h.shards, h.worker_ids, strict=True)):
@@ -593,7 +602,7 @@ def _run_l3_resident_trusted(
                         else:
                             rt.copy_to(h.data_ptr, buf.data_ptr(), h.nbytes, worker_id=wid)
                     else:
-                        _poison_host_tensor(tensors[spec.name])
+                        _poison_host_tensor(tensors[spec.name], byte_val)
 
             # Pass 1 correctness dispatch (outside measured rounds, matches warmup[0] semantics).
             if before_launch is not None:
@@ -662,6 +671,7 @@ def install_runner_hooks(
     audit_round: int | None = None,
     audit_validate: Callable[[list[Any], dict[str, torch.Tensor], dict[str, Any], int], None] | None = None,
     reset_input_names: list[str] | tuple[str, ...] | set[str] | None = None,
+    output_canary_bytes: dict[str, int] | None = None,
 ):
     """Patch golden.runner's L2, L3, and L3-resident benchmark hooks while active."""
     if not bootstrap():
@@ -685,6 +695,7 @@ def install_runner_hooks(
             compiled, specs, tensors, scalar_specs_eff, cfg, rounds, warmup,
             before_launch=before_launch, reset_input_names=reset_set,
             audit_round=audit_round, audit_validate=audit_validate,
+            output_canary_bytes=output_canary_bytes,
         )
 
     def hook_l3(
@@ -701,6 +712,7 @@ def install_runner_hooks(
             before_launch=before_launch, reset_input_names=reset_set,
             reset_persistent_windows=reset_persistent_windows,
             audit_round=audit_round, audit_validate=audit_validate,
+            output_canary_bytes=output_canary_bytes,
         )
 
     def hook_res(
@@ -714,6 +726,7 @@ def install_runner_hooks(
             capture_outputs=capture_outputs, reset_input_names=reset_input_names,
             reset_persistent_windows=reset_persistent_windows,
             audit_round=audit_round, audit_validate=audit_validate,
+            output_canary_bytes=output_canary_bytes,
         )
 
     gr._run_benchmark = hook_l2

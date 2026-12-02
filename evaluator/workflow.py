@@ -232,6 +232,7 @@ def evaluate_candidate(
                 fixture_id,
                 audit_round=metadata.get('audit_round') if metadata else None,
                 reset_input_names=case.get('state', {}).get('initial_state', []),
+                output_canary_bytes=(metadata.get('output_canary_bytes') or {}).get(fixture_id) if metadata else None,
             )
             if worker else nullcontext()
         )
