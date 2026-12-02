@@ -155,6 +155,32 @@ assert "-funroll-loops" in orch_flags, orch_flags
 # 4) disabled_passes filtered out of PassManager._get_pass_factories.
 after_passes = [getattr(f, "__name__", "") for f in PassManager._get_pass_factories(OptimizationStrategy.Default, analyze_auto_scopes_for_deps=False)]
 assert "skew_cross_core_pipeline" not in after_passes
+
+# 5) Re-installing fullstack hooks updates active flags dynamically without stale closures.
+fh.install_fullstack_hooks({
+    "pypto": {"disabled_passes": [], "pass_options": {"k": 7}},
+    "ptoas_flags": ["--plan-memory-impl=legacy"],
+    "ccec_flags": ["-O2"],
+    "ccec_aic_flags": [],
+    "ccec_aiv_flags": [],
+    "orch_cxx_flags": ["-O2"],
+})
+pb_flags2 = pb._get_ptoas_flags()
+assert "--plan-memory-impl=legacy" in pb_flags2 and "--plan-memory-impl=modern" not in pb_flags2, pb_flags2
+aiv_flags2 = ccec.get_compile_flags("aiv")
+assert "-O2" in aiv_flags2 and "-cce-aicore-misched=3" not in aiv_flags2, aiv_flags2
+assert fh.get_pass_options() == {"k": 7}
+restored_passes = [getattr(f, "__name__", "") for f in PassManager._get_pass_factories(OptimizationStrategy.Default, analyze_auto_scopes_for_deps=False)]
+assert "skew_cross_core_pipeline" in restored_passes
+
+# 6) install_simpler_runtime_override redirects KernelCompiler.PROJECT_ROOT & BinaryCacheContext revision.
+import tempfile, simpler_setup.kernel_compiler as skc, pypto.runtime.device_runner as dr
+rev_before = dr._runtime_revision(kc_before)
+with tempfile.TemporaryDirectory() as fake_src:
+    fh.install_simpler_runtime_override(None, simpler_src_root=fake_src, simpler_sha256="a" * 64)
+    assert str(skc.PROJECT_ROOT) == os.path.realpath(fake_src)
+    rev_after = dr._runtime_revision(kc_before)
+    assert rev_after != rev_before, (rev_before, rev_after)
 print("ALL_HOOKS_VERIFIED")
 """
         proc = subprocess.run([sys.executable, "-c", script], env=os.environ, capture_output=True, text=True, timeout=30)

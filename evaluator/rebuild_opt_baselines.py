@@ -405,13 +405,22 @@ def _append_ledger(ledger_path: Path, row: dict[str, Any]) -> None:
         f.write(json.dumps(row, sort_keys=True) + '\n')
 
 
+def _default_opt_sealed_root() -> Path:
+    env_val = os.environ.get('PTOBENCH_SEALED_ROOT')
+    if env_val:
+        cand = Path(env_val).expanduser().resolve()
+        if cand != DEFAULT_SOURCE_SEALED_ROOT.resolve():
+            return cand
+    return DEFAULT_OPT_SEALED_ROOT
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description='Initialize and rebuild isolated opt branch baselines.')
     parser.add_argument('--source-sealed-root', type=Path, default=DEFAULT_SOURCE_SEALED_ROOT,
                         help=f'Read-only dev/clean sealed root (default: {DEFAULT_SOURCE_SEALED_ROOT})')
     parser.add_argument('--opt-sealed-root', type=Path,
-                        default=Path(os.environ.get('PTOBENCH_SEALED_ROOT', str(DEFAULT_OPT_SEALED_ROOT))),
-                        help=f'Isolated opt sealed root (default: $PTOBENCH_SEALED_ROOT or {DEFAULT_OPT_SEALED_ROOT})')
+                        default=_default_opt_sealed_root(),
+                        help=f'Isolated opt sealed root (default: non-source $PTOBENCH_SEALED_ROOT or {DEFAULT_OPT_SEALED_ROOT})')
     parser.add_argument('--init-sealed-root', action='store_true',
                         help='Initialize opt sealed root via hardlinks (0 GiB extra .pt usage)')
     parser.add_argument('--cases', default=None, help='Comma-separated case IDs or path to file listing case IDs')

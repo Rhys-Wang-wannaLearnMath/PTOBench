@@ -6,6 +6,7 @@ Never modifies host .venv-official or /data1/home/ziruiwang/pypto-official-747e1
 from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
+import argparse
 import contextlib
 import fcntl
 import hashlib
@@ -16,11 +17,14 @@ import re
 import shlex
 import shutil
 import subprocess
+import sys
+import tempfile
 import time
 import uuid
 from typing import Any
 
 import common
+import file_tree
 import fullstack_hooks
 
 
@@ -46,6 +50,10 @@ def default_simpler_assets_root() -> Path:
     """Resolve clean read-only simpler _assets root (containing src/, cmake/, pto_isa.pin)."""
     if (SIMPLER_SRC_SANDBOX / 'src').is_dir():
         return SIMPLER_SRC_SANDBOX
+    import simpler_setup
+    pkg_assets = (Path(simpler_setup.__file__).resolve().parent / '_assets').resolve()
+    if (pkg_assets / 'src').is_dir():
+        return pkg_assets
     import simpler_setup.environment as senv
     return Path(senv.PROJECT_ROOT).resolve()
 
@@ -197,6 +205,25 @@ def _simpler_has_python_overlay(overlay_dir: Path) -> bool:
     return False
 
 
+def materialize_simpler_src_overlay(
+    overlay_dir: Path,
+    dest_root: Path,
+    *,
+    base_assets_root: Path | None = None,
+) -> Path | None:
+    """Materialize sparse candidate/toolchain/simpler/{src,cmake,pto_isa.pin} overlay for KernelCompiler."""
+    if not _simpler_has_cpp_overlay(overlay_dir):
+        return None
+    base_assets = (base_assets_root or default_simpler_assets_root()).resolve()
+    _sync_incremental_tree(
+        base_assets,
+        overlay_dir,
+        dest_root,
+        allowed_roots=('src', 'cmake', 'pto_isa.pin'),
+    )
+    return dest_root
+
+
 def materialize_simpler_python_overlay(
     overlay_dir: Path,
     dest_pkg_root: Path,
@@ -280,11 +307,13 @@ def build_simpler_runtime(
         cache_dir.mkdir(parents=True, exist_ok=True)
 
     # Run RuntimeBuilder inside a fresh isolated helper call with redirected roots so host state is never mutated.
+    import simpler_setup.compile_paths as scp
     import simpler_setup.environment as senv
     import simpler_setup.pto_isa as spisa
     import simpler_setup.runtime_builder as rb
     import simpler_setup.runtime_compiler as rc
 
+    orig_cp_root = scp.PROJECT_ROOT
     orig_env_root = senv.PROJECT_ROOT
     orig_rb_root = rb.PROJECT_ROOT
     orig_rc_root = rc.PROJECT_ROOT
@@ -302,6 +331,7 @@ def build_simpler_runtime(
 
     built_runtimes: dict[str, dict[str, str | None]] = {}
     try:
+        scp.PROJECT_ROOT = merged_src
         senv.PROJECT_ROOT = merged_src
         rb.PROJECT_ROOT = merged_src
         rc.PROJECT_ROOT = merged_src
@@ -328,6 +358,7 @@ def build_simpler_runtime(
                 'dispatcher_path': str(bins.dispatcher_path) if bins.dispatcher_path else None,
             }
     finally:
+        scp.PROJECT_ROOT = orig_cp_root
         senv.PROJECT_ROOT = orig_env_root
         rb.PROJECT_ROOT = orig_rb_root
         rc.PROJECT_ROOT = orig_rc_root
@@ -590,7 +621,15 @@ def build_pypto_core(
 
     compile_jobs: list[tuple[str, list[str], Path]] = []
     delta_obj_map: dict[str, Path] = {}
-    template_cmd = cc_entries[0]['command']
+    template_entry = next(
+        (
+            e for e in cc_entries
+            if e.get('file', '').startswith(orig_src_root + '/src/')
+            and Path(e['file']).suffix in ('.cpp', '.cc', '.cxx')
+        ),
+        cc_entries[0],
+    )
+    template_cmd = template_entry['command']
 
     for rel_cpp in sorted(affected_cpps):
         rel_obj = rel_cpp_to_obj.get(rel_cpp)
@@ -656,7 +695,10 @@ def build_pypto_core(
             final_objs.append(str(prebuilt))
     final_objs.extend(str(p) for p in extra_objs)
 
-    resolved_libs = [str(build_root / lib) for lib in link_libs]
+    resolved_libs = [
+        lib if (lib.startswith('-') or Path(lib).is_absolute()) else str(build_root / lib)
+        for lib in link_libs
+    ]
     link_cmd = [
         '/usr/bin/c++', '-fPIC', '-O2', '-g0', '-DNDEBUG',
         '-shared', '-Wl,--gc-sections', '-Wl,--strip-debug',
@@ -689,6 +731,121 @@ def _cache_key(layer: str, payload: dict[str, Any]) -> str:
     return hashlib.sha256(json.dumps(body, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
 
 
+def _should_use_build_sandbox() -> bool:
+    """Return True when building untrusted candidate C++ code from the Trusted Host."""
+    if os.environ.get('PTOBENCH_BUILD_SANDBOX') == '1':
+        return False
+    if Path('/ptobench/toolchain_src').is_dir():
+        # Already inside an isolated Bubblewrap sandbox (e.g. Agent ptobench-toolchain).
+        return False
+    import isolation
+    return isolation.enabled()
+
+
+def _copy_regular_file_safe(src: Path, dst: Path) -> None:
+    """Copy a single regular file without following symlinks planted by untrusted builds."""
+    with file_tree.open_file(src) as fd:
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        with os.fdopen(os.dup(fd), 'rb') as reader, open(dst, 'wb') as writer:
+            shutil.copyfileobj(reader, writer, length=1024 * 1024)
+
+
+def _copy_regular_tree_safe(src_dir: Path, dst_dir: Path) -> None:
+    """Recursively copy ONLY real regular files and directories, rejecting symlinks."""
+    entries = file_tree.scan_tree(src_dir, excluded_names=frozenset(), reject_special=True)
+    for rel, info in sorted(entries.items()):
+        if info['kind'] == 'symlink':
+            raise RuntimeError(f'untrusted toolchain build emitted forbidden symlink: {rel}')
+        if info['kind'] == 'directory':
+            (dst_dir / rel).mkdir(parents=True, exist_ok=True)
+    for rel, info in sorted(entries.items()):
+        if info['kind'] == 'file':
+            _copy_regular_file_safe(src_dir / rel, dst_dir / rel)
+
+
+def _run_sandboxed_build(
+    *,
+    overlay_dir: Path,
+    work_dir: Path,
+    cli_args: list[str],
+    pto_isa_overlay_dir: Path | None = None,
+    timeout_s: int = 300,
+) -> dict[str, Any]:
+    """Execute untrusted C++/CMake/build_config.py toolchain compilation inside Bubblewrap.
+
+    Mounts ONLY clean RO toolchain sources, CPU compilers, RO overlay, and RW work_dir.
+    Zero NPU devices, zero sealed_assets, zero modes/.env*, zero .git, zero network.
+    """
+    import isolation
+
+    work_dir = Path(work_dir).resolve()
+    work_dir.mkdir(parents=True, exist_ok=True)
+    report_name = f'.build_report_{uuid.uuid4().hex}.json'
+    host_report = work_dir / report_name
+    sandbox_report = f'/ptobench/build_work/{report_name}'
+
+    eval_dir = Path(__file__).resolve().parent
+    helper_files = (
+        'common.py', 'tuning.py', 'tuning_policies.json',
+        'fullstack_hooks.py', 'toolchain_builder.py', 'file_tree.py',
+    )
+    with tempfile.TemporaryDirectory(prefix='ptobench-build-eval-') as eval_stage:
+        eval_stage_dir = Path(eval_stage)
+        for fname in helper_files:
+            src = eval_dir / fname
+            if src.is_file():
+                shutil.copyfile(src, eval_stage_dir / fname)
+
+        view = isolation.View(isolate_network=True).system()
+        tc_env = view.agent_toolchain()
+        view.add(eval_stage_dir, '/ptobench/build_eval')
+        view.add(overlay_dir.resolve(), '/ptobench/build_overlay')
+        view.add(work_dir, '/ptobench/build_work', write=True)
+        extra_args = list(cli_args)
+        if pto_isa_overlay_dir is not None and pto_isa_overlay_dir.is_dir():
+            view.add(pto_isa_overlay_dir.resolve(), '/ptobench/build_pto_isa_overlay')
+            extra_args.extend(['--pto-isa-overlay', '/ptobench/build_pto_isa_overlay'])
+
+        env = isolation.clean_environment(os.environ, agent=True)
+        for k, v in tc_env.get('env', {}).items():
+            env[k] = v
+        path_entries = list(tc_env.get('path_entries', ()))
+        for p in ('/usr/bin', '/bin'):
+            if p not in path_entries:
+                path_entries.append(p)
+        env['PATH'] = os.pathsep.join(path_entries)
+        if tc_env.get('ld_library_paths'):
+            env['LD_LIBRARY_PATH'] = os.pathsep.join(tc_env['ld_library_paths'])
+        env['PYTHONPATH'] = '/ptobench/build_eval'
+        env['PTOBENCH_BUILD_SANDBOX'] = '1'
+
+        cmd = [
+            sys.executable,
+            '/ptobench/build_eval/toolchain_builder.py',
+            *extra_args,
+            '--overlay-dir', '/ptobench/build_overlay',
+            '--work-dir', '/ptobench/build_work',
+            '--report-json', sandbox_report,
+        ]
+        try:
+            proc = subprocess.run(
+                view.argv(cmd, cwd='/ptobench/build_work', environment=env),
+                env=isolation.sandbox_launcher_environment(env),
+                capture_output=True,
+                text=True,
+                timeout=timeout_s,
+                check=False,
+            )
+            if proc.returncode != 0 or not host_report.is_file() or host_report.is_symlink():
+                detail = (proc.stderr or proc.stdout or '').strip()[-3000:]
+                raise RuntimeError(f'sandboxed toolchain build failed (rc={proc.returncode}):\n{detail}')
+            with file_tree.open_file(host_report) as fd:
+                with os.fdopen(os.dup(fd), 'rb') as stream:
+                    return json.load(stream)
+        finally:
+            host_report.unlink(missing_ok=True)
+
+
 def ensure_cached_simpler_build(
     candidate_workspace: str | Path,
     overlays: dict[str, dict[str, Any]],
@@ -697,7 +854,7 @@ def ensure_cached_simpler_build(
     runtime_name: str = 'tensormap_and_ringbuffer',
     pto_isa_root: Path | None = None,
 ) -> dict[str, Any] | None:
-    """Build or reuse Host SHA-256 cached custom simpler runtime binaries."""
+    """Build or reuse Host SHA-256 cached custom simpler runtime binaries (sandboxed on Host)."""
     simpler_info = overlays.get('simpler')
     if not simpler_info:
         return None
@@ -705,7 +862,8 @@ def ensure_cached_simpler_build(
     if not _simpler_has_cpp_overlay(overlay_dir):
         return None
 
-    isa_sha = overlays.get('pto_isa', {}).get('sha256', 'pinned')
+    isa_info = overlays.get('pto_isa') or {}
+    isa_sha = isa_info.get('sha256', 'pinned')
     key = _cache_key('simpler', {
         'simpler_sha256': simpler_info['sha256'],
         'pto_isa_sha256': isa_sha,
@@ -726,18 +884,34 @@ def ensure_cached_simpler_build(
 
         # Reuse a persistent scratch CMake cache under cache_root/_simpler_work for fast incremental rebuilds!
         work_dir = cache_root / f'_simpler_work_{platform}'
-        report = build_simpler_runtime(
-            overlay_dir,
-            work_dir,
-            platform=platform,
-            runtime_names=(runtime_name,),
-            pto_isa_root=pto_isa_root,
-            pto_isa_stamp=isa_sha[:12],
-        )
+        if _should_use_build_sandbox():
+            isa_ov_dir = Path(isa_info['source_dir']) if isa_info.get('source_dir') else None
+            report = _run_sandboxed_build(
+                overlay_dir=overlay_dir,
+                work_dir=work_dir,
+                pto_isa_overlay_dir=isa_ov_dir,
+                cli_args=[
+                    '--build-simpler',
+                    '--platform', platform,
+                    '--runtime-name', runtime_name,
+                    '--pto-isa-stamp', isa_sha[:12],
+                ],
+            )
+            built_lib_dir = work_dir / 'lib'
+        else:
+            report = build_simpler_runtime(
+                overlay_dir,
+                work_dir,
+                platform=platform,
+                runtime_names=(runtime_name,),
+                pto_isa_root=pto_isa_root,
+                pto_isa_stamp=isa_sha[:12],
+            )
+            built_lib_dir = Path(report['lib_dir'])
         tmp_entry = cache_root / f'.tmp_simpler_{key[:24]}_{uuid.uuid4().hex}'
         try:
             tmp_entry.mkdir(parents=True, exist_ok=True)
-            shutil.copytree(Path(report['lib_dir']), tmp_entry / 'lib')
+            _copy_regular_tree_safe(built_lib_dir, tmp_entry / 'lib')
             meta = {
                 'cache_key': key,
                 'simpler_sha256': simpler_info['sha256'],
@@ -760,7 +934,7 @@ def ensure_cached_pypto_core_build(
     candidate_workspace: str | Path,
     overlays: dict[str, dict[str, Any]],
 ) -> dict[str, Any] | None:
-    """Build or reuse Host SHA-256 cached custom pypto_core C++ extension .so."""
+    """Build or reuse Host SHA-256 cached custom pypto_core C++ extension .so (sandboxed on Host)."""
     cpp_info = overlays.get('pypto_cpp')
     if not cpp_info:
         return None
@@ -781,16 +955,27 @@ def ensure_cached_pypto_core_build(
                 return {**meta, 'cache_hit': True, 'so_path': str(so_path)}
 
         work_dir = cache_root / '_pypto_core_work'
-        report = build_pypto_core(overlay_dir, work_dir)
+        if _should_use_build_sandbox():
+            report = _run_sandboxed_build(
+                overlay_dir=overlay_dir,
+                work_dir=work_dir,
+                cli_args=['--build-pypto-core'],
+            )
+            so_name = Path(report['so_name']).name
+            built_so = work_dir / so_name
+        else:
+            report = build_pypto_core(overlay_dir, work_dir)
+            so_name = Path(report['so_name']).name
+            built_so = Path(report['so_path'])
         tmp_entry = cache_root / f'.tmp_pypto_core_{key[:24]}_{uuid.uuid4().hex}'
         try:
             tmp_entry.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(report['so_path'], tmp_entry / report['so_name'])
+            _copy_regular_file_safe(built_so, tmp_entry / so_name)
             meta = {
                 'cache_key': key,
                 'pypto_cpp_sha256': cpp_info['sha256'],
-                'so_name': report['so_name'],
-                'so_size_bytes': report['so_size_bytes'],
+                'so_name': so_name,
+                'so_size_bytes': (tmp_entry / so_name).stat().st_size,
                 'recompiled_count': report['recompiled_count'],
                 'compile_s': report['compile_s'],
                 'link_s': report['link_s'],
@@ -803,4 +988,43 @@ def ensure_cached_pypto_core_build(
         finally:
             if tmp_entry.exists():
                 shutil.rmtree(tmp_entry, ignore_errors=True)
-        return {**meta, 'cache_hit': False, 'so_path': str(entry_dir / report['so_name'])}
+        return {**meta, 'cache_hit': False, 'so_path': str(entry_dir / so_name)}
+
+
+def _cli_main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description='Internal sandboxed toolchain build worker.')
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument('--build-simpler', action='store_true')
+    mode.add_argument('--build-pypto-core', action='store_true')
+    parser.add_argument('--overlay-dir', type=Path, required=True)
+    parser.add_argument('--work-dir', type=Path, required=True)
+    parser.add_argument('--report-json', type=Path, required=True)
+    parser.add_argument('--platform', default='a2a3')
+    parser.add_argument('--runtime-name', default='tensormap_and_ringbuffer')
+    parser.add_argument('--pto-isa-overlay', type=Path, default=None)
+    parser.add_argument('--pto-isa-stamp', default='pinned')
+    args = parser.parse_args(argv)
+
+    if args.build_simpler:
+        eff_isa = None
+        if args.pto_isa_overlay is not None and args.pto_isa_overlay.is_dir():
+            eff_isa = args.work_dir / 'pto_isa_merged'
+            fullstack_hooks.materialize_pto_isa_overlay(
+                default_pto_isa_root(), args.pto_isa_overlay, eff_isa
+            )
+        report = build_simpler_runtime(
+            args.overlay_dir,
+            args.work_dir,
+            platform=args.platform,
+            runtime_names=(args.runtime_name,),
+            pto_isa_root=eff_isa,
+            pto_isa_stamp=args.pto_isa_stamp,
+        )
+    else:
+        report = build_pypto_core(args.overlay_dir, args.work_dir)
+    common.write_json(args.report_json, report)
+    return 0
+
+
+if __name__ == '__main__':
+    raise SystemExit(_cli_main())

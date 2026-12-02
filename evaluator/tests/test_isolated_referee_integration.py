@@ -89,6 +89,8 @@ class IsolatedRefereeIntegrationTests(unittest.TestCase):
         mode: str = "clean",
         validate_phases: tuple[str, ...] = ("correctness", "bench_audit"),
         feed_referee: bool = True,
+        audit_before_referee: bool = False,
+        audit_round_override: list[int] | None = None,
         referee_rt_us: float = 250.0,
         spoofed_worker_us: float = 0.01,
     ):
@@ -122,34 +124,58 @@ class IsolatedRefereeIntegrationTests(unittest.TestCase):
                 for i, tok in enumerate(argv):
                     if tok == "--setenv" and i + 2 < len(argv):
                         captured_env[argv[i + 1]] = argv[i + 2]
-                # Read generated filesystem_policy.json.
-                policy_path = candidate.parent / "isolated_worker" / "filesystem_policy.json"
+                # Read generated filesystem_policy.json and worker.json.
+                private = candidate.parent / "isolated_worker"
+                policy_path = private / "filesystem_policy.json"
                 if policy_path.is_file():
                     captured_policy.update(json.loads(policy_path.read_text(encoding="utf-8")))
+                worker_meta = json.loads((private / "context" / "worker.json").read_text(encoding="utf-8"))
+                audit_r = worker_meta.get("audit_round")
                 # Perform phase-tagged host socket validations requested by test.
-                private = candidate.parent / "isolated_worker"
                 val_sock = None
                 for m in captured_policy.get("mounts", []):
                     if m["destination"] == "/ptobench/validation.sock":
                         val_sock = m["source"]
                 wire = private / "wire"
-                if val_sock and validate_phases:
+
+                def _send_val(phase_name: str, round_idx: int | None = None, expect_ok: bool = True) -> dict:
                     import socket as sock_mod
-                    for phase in validate_phases:
-                        out_t = torch.tensor([3.0, 4.0])
-                        out_t.reshape(-1).view(torch.uint8).numpy().tofile(wire / "0.bin")
-                        payload = {
-                            "fixture": "fixture_000",
-                            "outputs": {"y": {"file": "0.bin", "shape": [2], "dtype": "torch.float32"}},
-                            "phase": phase,
-                        }
-                        with sock_mod.socket(sock_mod.AF_UNIX) as s:
-                            s.connect(val_sock)
-                            s.sendall((json.dumps(payload) + "\n").encode())
-                            reply = json.loads(s.makefile("rb").readline())
-                            assert reply["passed"], reply
+                    out_t = torch.tensor([3.0, 4.0])
+                    out_t.reshape(-1).view(torch.uint8).numpy().tofile(wire / "0.bin")
+                    payload = {
+                        "fixture": "fixture_000",
+                        "outputs": {"y": {"file": "0.bin", "shape": [2], "dtype": "torch.float32"}},
+                        "phase": phase_name,
+                    }
+                    if round_idx is not None:
+                        payload["round_index"] = round_idx
+                    with sock_mod.socket(sock_mod.AF_UNIX) as s:
+                        s.connect(val_sock)
+                        s.sendall((json.dumps(payload) + "\n").encode())
+                        reply = json.loads(s.makefile("rb").readline())
+                    if expect_ok:
+                        assert reply["passed"], reply
+                    return reply
+
+                if val_sock and "correctness" in validate_phases:
+                    _send_val("correctness")
+
+                if val_sock and "bench_audit" in validate_phases and audit_before_referee:
+                    _send_val("bench_audit", round_idx=0, expect_ok=False)
+
                 if created_referees and feed_referee:
                     _fake_referee_packets(created_referees[-1], warmup=2, rounds=3, rt_us=referee_rt_us)
+
+                if val_sock and "bench_audit" in validate_phases and not audit_before_referee:
+                    if audit_round_override is not None:
+                        r_list = audit_round_override
+                    else:
+                        r_set = {2}
+                        if audit_r is not None:
+                            r_set.add(int(audit_r))
+                        r_list = sorted(r_set)
+                    for r_idx in r_list:
+                        _send_val("bench_audit", round_idx=r_idx, expect_ok=feed_referee)
 
                 # Write worker summary with deliberately SPOOFED tiny latency!
                 result_dir = private / "result"
@@ -244,8 +270,30 @@ class IsolatedRefereeIntegrationTests(unittest.TestCase):
             feed_referee=False,
         )
         self.assertFalse(runs[0]["passed"])
-        self.assertIn("trusted referee", runs[0]["error"])
+        self.assertIn("trusted", runs[0]["error"])
         self.assertIsNone(runs[0]["speedup"])
+
+    def test_pre_round_bench_audit_before_round_end_rejected(self):
+        runs, _, _ = self._run_isolated_with_fake_worker(
+            mode="clean",
+            validate_phases=("correctness", "bench_audit"),
+            feed_referee=True,
+            audit_before_referee=True,
+        )
+        self.assertFalse(runs[0]["passed"])
+        self.assertIn("before hardware ROUND_END", runs[0]["error"])
+        self.assertEqual(runs[0]["samples_effective_us"], [])
+
+    def test_partial_bench_audit_missing_final_round_rejected(self):
+        runs, _, _ = self._run_isolated_with_fake_worker(
+            mode="clean",
+            validate_phases=("correctness", "bench_audit"),
+            feed_referee=True,
+            audit_round_override=[0],  # final round 2 never audited!
+        )
+        self.assertFalse(runs[0]["passed"])
+        self.assertIn("missing bench_audit rounds", runs[0]["error"])
+        self.assertEqual(runs[0]["samples_effective_us"], [])
 
     def test_profile_mode_disables_referee_preload(self):
         runs, env, policy = self._run_isolated_with_fake_worker(

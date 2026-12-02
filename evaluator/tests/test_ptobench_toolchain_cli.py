@@ -170,6 +170,24 @@ cat /tmp/build2.json
             self.assertEqual(rep['hardware_budget_used'], 0)
             self.assertGreater(len(rep['pto_files']), 0)
 
+    def test_agent_sandbox_build_pypto_core_at_zero_budget(self):
+        with tempfile.TemporaryDirectory(prefix='ptobench-cli-pyptocore-') as tmp:
+            root, ws, env = self._create_sandboxed_workspace(Path(tmp), 'deepseek_v4.moe_combine_pro')
+            script = r'''
+set -e
+ptobench-toolchain checkout pypto-core src/backend/common/soc.cpp .
+printf '\n// ptobench cli pypto-core sandbox test\n' >> candidate/toolchain/pypto_cpp/src/backend/common/soc.cpp
+ptobench-toolchain build pypto-core .
+'''
+            rc, stdout, stderr = self._run_in_agent_shell(root, ws, env, script)
+            self.assertEqual(rc, 0, f'STDOUT:\n{stdout}\nSTDERR:\n{stderr}')
+            last_obj_start = stdout.rfind('\n{')
+            rep = json.loads(stdout[last_obj_start + 1 :] if last_obj_start != -1 else stdout)
+            self.assertEqual(rep['status'], 'ok')
+            self.assertEqual(rep['hardware_budget_used'], 0)
+            self.assertEqual(rep['recompiled_count'], 1)
+            self.assertTrue((ws / '.toolchain_build' / 'pypto_core' / rep['so_name']).is_file())
+
 
 if __name__ == '__main__':
     unittest.main()

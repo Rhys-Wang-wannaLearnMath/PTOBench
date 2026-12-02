@@ -233,11 +233,18 @@ class Validation:
         self.fixtures, self.outputs, self.compare = fixtures, outputs, compare
         self.validated = set()
         self.validated_phases = {}
+        self.bench_audit_rounds = {}
+        self._referee = None
+        self._referee_warmup = 0
         self.failed = False
         self.error = None
         self.stop = threading.Event()
         self.thread = threading.Thread(target=self.serve, daemon=True)
         self.thread.start()
+
+    def attach_referee(self, referee, *, warmup: int = 0) -> None:
+        self._referee = referee
+        self._referee_warmup = int(warmup)
 
     def serve(self):
         from golden.validation import validate_golden
@@ -252,11 +259,21 @@ class Validation:
                     if len(raw) > 1024 * 1024:
                         raise ValueError('oversized validation request')
                     request = json.loads(raw)
-                    if not isinstance(request, dict) or not {'fixture', 'outputs'} <= set(request) <= {'fixture', 'outputs', 'phase'}:
+                    if not isinstance(request, dict) or not {'fixture', 'outputs'} <= set(request) <= {'fixture', 'outputs', 'phase', 'round_index'}:
                         raise ValueError('invalid validation fields')
                     phase = request.get('phase', 'correctness')
                     if phase not in ('correctness', 'bench_audit'):
                         raise ValueError(f'invalid validation phase: {phase!r}')
+                    round_index = request.get('round_index')
+                    if round_index is not None and (type(round_index) is not int or round_index < 0):
+                        raise ValueError(f'invalid validation round_index: {round_index!r}')
+                    if phase == 'bench_audit' and self._referee is not None:
+                        if round_index is None:
+                            raise ValueError('bench_audit requires round_index when referee is active')
+                        if not self._referee.has_round_ended(self._referee_warmup + round_index):
+                            raise ValueError(
+                                f'bench_audit for measured round {round_index} submitted before hardware ROUND_END'
+                            )
                     fixture_id = request['fixture']
                     fixture, records = self.fixtures[fixture_id]
                     expected_specs = {r['name']: r for r in records}
@@ -290,6 +307,8 @@ class Validation:
                                     inputs=Inputs(records, fixture, self.outputs))
                     self.validated.add(fixture_id)
                     self.validated_phases.setdefault(fixture_id, set()).add(phase)
+                    if phase == 'bench_audit' and round_index is not None:
+                        self.bench_audit_rounds.setdefault(fixture_id, set()).add(round_index)
                     reply = {'passed': True}
                 except Exception as error:
                     self.failed = True
@@ -507,7 +526,14 @@ def isolated_evaluate(arguments):
             if simpler_build:
                 view.add(Path(simpler_build['lib_dir']), '/ptobench/overlays/simpler_lib')
                 metadata['custom_simpler_lib_dir'] = '/ptobench/overlays/simpler_lib'
+                metadata['custom_simpler_sha256'] = overlays['simpler']['sha256']
                 toolchain_builds['simpler'] = simpler_build
+                simpler_src_ov = toolchain_builder.materialize_simpler_src_overlay(
+                    Path(overlays['simpler']['source_dir']), private / 'overlays' / 'simpler_src'
+                )
+                if simpler_src_ov is not None:
+                    view.add(simpler_src_ov, '/ptobench/overlays/simpler_src')
+                    metadata['custom_simpler_src_root'] = '/ptobench/overlays/simpler_src'
             simpler_py_pkg = toolchain_builder.materialize_simpler_python_overlay(
                 Path(overlays['simpler']['source_dir']), private / 'overlays' / 'simpler_pkg'
             )
@@ -523,6 +549,7 @@ def isolated_evaluate(arguments):
             referee_lib = referee_build.ensure_built()
             referee_build.verify_binary(referee_lib)
             referee = referee_host.RefereeHost()
+            validation.attach_referee(referee, warmup=warmup)
             view.add(referee_lib, '/ptobench/trusted/libptobench_referee.so')
             view.add(referee.socket_path, '/ptobench/referee.sock')
         isolation.runtime_mounts(view, runtime_tree)
@@ -612,8 +639,17 @@ def isolated_evaluate(arguments):
                 fid = run['fixture_id']
                 phases_ok = validation.validated_phases.get(fid, set())
                 missing_phases = sorted({'correctness', 'bench_audit'} - phases_ok)
-                if missing_phases:
-                    detail = validation.error or f'missing validated phases: {missing_phases}'
+                expected_audit_rounds = {rounds - 1}
+                if audit_round is not None and 0 <= int(audit_round) < rounds:
+                    expected_audit_rounds.add(int(audit_round))
+                audited_rounds = validation.bench_audit_rounds.get(fid, set())
+                missing_audit_rounds = sorted(expected_audit_rounds - audited_rounds)
+                if missing_phases or missing_audit_rounds:
+                    detail = validation.error or (
+                        f'missing validated phases: {missing_phases}'
+                        if missing_phases
+                        else f'missing bench_audit rounds: {missing_audit_rounds}'
+                    )
                     run.update(
                         passed=False,
                         error=f'trusted referee validation: {detail}',
@@ -722,7 +758,7 @@ def bridge(fixture_id, *, audit_round=None, reset_input_names=None, output_canar
         # Non-None triggers the existing correctness dispatch and resident
         # readback; no expected values or private tensors enter this process.
         return {}
-    def send_validation(tensor_specs, tensors, phase):
+    def send_validation(tensor_specs, tensors, phase, round_index=None):
         wire = Path(os.environ['PTOBENCH_WORKER_WIRE'])
         outputs = {}
         for i, spec in enumerate(s for s in tensor_specs if s.is_output):
@@ -731,6 +767,8 @@ def bridge(fixture_id, *, audit_round=None, reset_input_names=None, output_canar
             value.reshape(-1).view(torch.uint8).numpy().tofile(wire / leaf)
             outputs[spec.name] = {'file': leaf, 'shape': list(value.shape), 'dtype': str(value.dtype)}
         payload = {'fixture': fixture_id, 'outputs': outputs, 'phase': phase}
+        if round_index is not None:
+            payload['round_index'] = int(round_index)
         with socket.socket(socket.AF_UNIX) as connection:
             connection.connect(os.environ['PTOBENCH_VALIDATION_SOCKET'])
             connection.sendall((json.dumps(payload) + '\n').encode())
@@ -740,8 +778,8 @@ def bridge(fixture_id, *, audit_round=None, reset_input_names=None, output_canar
     def validate(tensor_specs, tensors, golden_outputs, rtol, atol, compare_fn, scalar_specs_eff=None):
         send_validation(tensor_specs, tensors, 'correctness')
     def audit_validate(tensor_specs, audit_tensors, scalar_specs_eff, round_index):
-        del scalar_specs_eff, round_index
-        send_validation(tensor_specs, audit_tensors, 'bench_audit')
+        del scalar_specs_eff
+        send_validation(tensor_specs, audit_tensors, 'bench_audit', round_index=round_index)
     runner._require_files = require_inputs
     # Agent profiles retain the pre-existing no-validation/readback policy.
     skip_correctness = os.environ.get('PTOBENCH_SKIP_CORRECTNESS') == '1'

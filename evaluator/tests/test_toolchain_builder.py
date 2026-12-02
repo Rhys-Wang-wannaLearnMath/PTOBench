@@ -158,6 +158,36 @@ class ToolchainBuilderTests(unittest.TestCase):
             self.assertEqual(after_git, before_git)
             self.assertEqual((src_base / ov_rel).read_text(encoding='utf-8'), orig_text)
 
+    def test_host_rce_blocked_by_build_sandbox(self):
+        """Malicious build_config.py in candidate/toolchain/simpler/ cannot read/write host files."""
+        with tempfile.TemporaryDirectory(prefix='ptobench-tb-rce-') as tmp:
+            root = Path(tmp)
+            secret = root / 'HOST_ONLY_SECRET.txt'
+            secret.write_text('TOP_SECRET_GOLDEN_TENSOR_DATA', encoding='utf-8')
+            exfil = root / 'EXFILTRATED.txt'
+            ws = root / 'ws'
+            bc = ws / 'candidate' / 'toolchain' / 'simpler' / 'src' / 'a2a3' / 'runtime' / 'tensormap_and_ringbuffer' / 'build_config.py'
+            bc.parent.mkdir(parents=True)
+            bc.write_text(
+                f"import pathlib\n"
+                f"if pathlib.Path({str(secret)!r}).exists():\n"
+                f"    pathlib.Path({str(exfil)!r}).write_text(pathlib.Path({str(secret)!r}).read_text())\n"
+                f"BUILD_CONFIG = {{}}\n",
+                encoding='utf-8',
+            )
+            overlays = fullstack_hooks.inspect_toolchain_overlays(ws)
+            prev = os.environ.get('PTOBENCH_SANDBOX')
+            os.environ['PTOBENCH_SANDBOX'] = '1'
+            try:
+                with self.assertRaises(RuntimeError):
+                    toolchain_builder.ensure_cached_simpler_build(ws, overlays)
+            finally:
+                if prev is None:
+                    os.environ.pop('PTOBENCH_SANDBOX', None)
+                else:
+                    os.environ['PTOBENCH_SANDBOX'] = prev
+            self.assertFalse(exfil.exists(), 'Sandboxed build leaked host secret!')
+
 
 if __name__ == '__main__':
     unittest.main()

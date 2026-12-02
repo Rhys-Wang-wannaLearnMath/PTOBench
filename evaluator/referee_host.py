@@ -134,6 +134,8 @@ class RefereeHost:
         self._lock = threading.Lock()
         self._stop = threading.Event()
         self._active_round_id: int | None = None
+        self._benchmark_started: bool = False
+        self._out_of_round_launches: list[dict[str, Any]] = []
         self.rounds: dict[int, RoundTelemetry] = {}
         self.hello_pids: list[int] = []
         self.tampered = False
@@ -198,6 +200,7 @@ class RefereeHost:
                     self.tamper_reason = f"duplicate or overlapping round_begin({rid})"
                     return
                 self._active_round_id = rid
+                self._benchmark_started = True
                 self.rounds[rid] = RoundTelemetry(
                     round_id=rid,
                     begin_pid=pkt["pid"],
@@ -217,13 +220,23 @@ class RefereeHost:
                 self._active_round_id = None
                 return
             if self._active_round_id is None:
-                # Launches/syncs outside [ROUND_BEGIN, ROUND_END] (e.g., Pass 1 correctness or H2D).
+                # Launches BEFORE the first ROUND_BEGIN belong to Pass 1 correctness.
+                # Any kernel launch AFTER benchmark rounds have started and outside
+                # [ROUND_BEGIN, ROUND_END] (e.g., hidden inside copy_from) is forbidden.
+                if self._benchmark_started and kind == PKT_KERNEL_LAUNCH:
+                    self._out_of_round_launches.append(pkt)
                 return
             rec = self.rounds[self._active_round_id]
             if kind == PKT_KERNEL_LAUNCH:
                 rec.launches.append(pkt)
             elif kind == PKT_STREAM_SYNC:
                 rec.syncs.append(pkt)
+
+    def has_round_ended(self, round_id: int) -> bool:
+        """Return True iff the given referee round has cleanly recorded ROUND_END."""
+        with self._lock:
+            rec = self.rounds.get(int(round_id))
+            return rec is not None and rec.end_mono_ns is not None and rec.end_rc in (None, 0)
 
     def close(self) -> None:
         self._stop.set()
@@ -251,6 +264,7 @@ class RefereeHost:
             tamper_reason = self.tamper_reason
             hello_pids = list(self.hello_pids)
             all_rounds = dict(self.rounds)
+            out_of_round_launches = list(self._out_of_round_launches)
 
         def fail(reason: str) -> RefereeSummary:
             return RefereeSummary(
@@ -268,6 +282,11 @@ class RefereeHost:
 
         if tampered:
             return fail(f"referee_tampered: {tamper_reason}")
+        if out_of_round_launches:
+            return fail(
+                f"referee_out_of_round_launch: {len(out_of_round_launches)} kernel launch(es) "
+                "occurred outside [ROUND_BEGIN, ROUND_END] after benchmark start"
+            )
         if not hello_pids:
             return fail("referee_no_connection: preload referee never connected")
         if warmup < 0 or rounds <= 0:
@@ -333,15 +352,38 @@ class RefereeHost:
                 if not r_syncs:
                     return fail(f"referee_missing_sync: round {rid} rank={rk} never synchronized")
 
-                valid_events = [
-                    float(p["rt_event_us"])
-                    for p in r_syncs
-                    if isinstance(p["rt_event_us"], (int, float))
-                    and math.isfinite(p["rt_event_us"])
-                    and p["rt_event_us"] > 0.0
-                ]
-                if valid_events:
-                    per_rank_event_us.append(max(valid_events))
+                # Every stream launched on this rank MUST synchronize after its last launch in this round.
+                last_launch_by_stm: dict[int, int] = {}
+                for p in r_launches:
+                    stm = int(p["stream_ptr"])
+                    ns = int(p["mono_ns"])
+                    if ns > last_launch_by_stm.get(stm, -1):
+                        last_launch_by_stm[stm] = ns
+                last_sync_by_stm: dict[int, int] = {}
+                last_dev_sync_ns = -1
+                for p in r_syncs:
+                    stm = int(p["stream_ptr"])
+                    ns = int(p["mono_ns"])
+                    if ns > last_sync_by_stm.get(stm, -1):
+                        last_sync_by_stm[stm] = ns
+                    if p["launch_kind"] == SYNC_DEVICE and ns > last_dev_sync_ns:
+                        last_dev_sync_ns = ns
+                for stm, last_l_ns in sorted(last_launch_by_stm.items()):
+                    if last_sync_by_stm.get(stm, -1) < last_l_ns and last_dev_sync_ns < last_l_ns:
+                        return fail(
+                            f"referee_unsynced_stream: round {rid} rank={rk} stream={hex(stm)} "
+                            "was launched without a subsequent sync inside the round"
+                        )
+
+                # Sum serialized rt_event_us segments per stream, then take max across parallel streams.
+                per_stream_event_us: dict[int, float] = {}
+                for p in r_syncs:
+                    ev = p["rt_event_us"]
+                    if isinstance(ev, (int, float)) and math.isfinite(ev) and ev > 0.0:
+                        stm = int(p["stream_ptr"])
+                        per_stream_event_us[stm] = per_stream_event_us.get(stm, 0.0) + float(ev)
+                if per_stream_event_us:
+                    per_rank_event_us.append(max(per_stream_event_us.values()))
 
                 r_min_launch = min(p["mono_ns"] for p in r_launches)
                 r_max_sync = max(p["mono_ns"] for p in r_syncs)

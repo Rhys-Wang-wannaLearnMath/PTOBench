@@ -604,47 +604,51 @@ def _run_l3_resident_trusted(
                     else:
                         _poison_host_tensor(tensors[spec.name], byte_val)
 
-            # Pass 1 correctness dispatch (outside measured rounds, matches warmup[0] semantics).
-            if before_launch is not None:
-                before_launch()
-                gr._restore_resident_inout(rt, resident_specs, resident_handles, tensors, reset_input_names)
-            rt(*_args(None), config=cfg)
-            if golden_outputs is not None or capture_outputs:
-                gr._readback_resident_outputs(rt, resident_specs, resident_handles, tensors)
-                if golden_outputs is not None:
-                    gr._validate(tensor_specs, tensors, golden_outputs, rtol, atol, compare_fn, scalar_specs_eff)
-            correctness_outputs = (
-                {s.name: tensors[s.name].detach().clone() for s in tensor_specs if s.is_output}
-                if capture_outputs
-                else {}
-            )
-
-            # Pass 2: warmup + rounds strictly bracketed by RefereeHost.
-            for r in range(warmup + rounds):
-                is_measured = r >= warmup
+            def _reset_l3_pass() -> None:
                 if before_launch is not None:
                     before_launch()
-                    gr._restore_resident_inout(rt, resident_specs, resident_handles, tensors, reset_input_names)
-                if is_measured:
-                    _poison_outs()
-                t0 = time.perf_counter_ns()
-                _BRIDGE.begin_round(r)
-                try:
-                    rt(*_args(r), config=cfg)
-                finally:
-                    _BRIDGE.end_round(r)
-                t1 = time.perf_counter_ns()
+                gr._restore_resident_inout(rt, resident_specs, resident_handles, tensors, reset_input_names)
 
-                if is_measured:
-                    m_idx = r - warmup
-                    eff_samples.append(max(0.001, (t1 - t0) / 1000.0))
-                    if m_idx in audit_targets and audit_validate is not None:
-                        gr._readback_resident_outputs(rt, resident_specs, resident_handles, tensors)
-                        audit_validate(tensor_specs, tensors, scalar_specs_eff, m_idx)
-                        audit_validated.append(m_idx)
+            with gr.l3_pass_reset(_reset_l3_pass):
+                # Pass 1 correctness dispatch (outside measured rounds, matches warmup[0] semantics).
+                if before_launch is not None:
+                    _reset_l3_pass()
+                rt(*_args(None), config=cfg)
+                if golden_outputs is not None or capture_outputs:
+                    gr._readback_resident_outputs(rt, resident_specs, resident_handles, tensors)
+                    if golden_outputs is not None:
+                        gr._validate(tensor_specs, tensors, golden_outputs, rtol, atol, compare_fn, scalar_specs_eff)
+                correctness_outputs = (
+                    {s.name: tensors[s.name].detach().clone() for s in tensor_specs if s.is_output}
+                    if capture_outputs
+                    else {}
+                )
 
-            for name, val in correctness_outputs.items():
-                tensors[name].copy_(val)
+                # Pass 2: warmup + rounds strictly bracketed by RefereeHost.
+                for r in range(warmup + rounds):
+                    is_measured = r >= warmup
+                    if before_launch is not None:
+                        _reset_l3_pass()
+                    if is_measured:
+                        _poison_outs()
+                    t0 = time.perf_counter_ns()
+                    _BRIDGE.begin_round(r)
+                    try:
+                        rt(*_args(r), config=cfg)
+                    finally:
+                        _BRIDGE.end_round(r)
+                    t1 = time.perf_counter_ns()
+
+                    if is_measured:
+                        m_idx = r - warmup
+                        eff_samples.append(max(0.001, (t1 - t0) / 1000.0))
+                        if m_idx in audit_targets and audit_validate is not None:
+                            gr._readback_resident_outputs(rt, resident_specs, resident_handles, tensors)
+                            audit_validate(tensor_specs, tensors, scalar_specs_eff, m_idx)
+                            audit_validated.append(m_idx)
+
+                for name, val in correctness_outputs.items():
+                    tensors[name].copy_(val)
         finally:
             for _, h, is_stacked, wid in resident_handles:
                 try:

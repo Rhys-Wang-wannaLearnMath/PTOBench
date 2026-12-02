@@ -18,6 +18,20 @@ import tuning as tuning_mod
 
 TOOLCHAIN_LAYERS = ('pypto_python', 'pypto_cpp', 'pto_isa', 'simpler')
 _HOOKS_INSTALLED_KEY = None
+_ACTIVE_STATE: dict[str, Any] = {
+    'ptoas_flags': [],
+    'ccec_flags': [],
+    'ccec_aic_flags': [],
+    'ccec_aiv_flags': [],
+    'orch_cxx_flags': [],
+    'pypto': {},
+    'custom_simpler_sha256': None,
+}
+
+
+def get_pass_options() -> dict[str, Any]:
+    """Return active tuning.json pypto.pass_options for custom Python passes."""
+    return dict((_ACTIVE_STATE.get('pypto') or {}).get('pass_options') or {})
 
 
 def _candidate_root(workspace: str | Path) -> Path:
@@ -163,8 +177,8 @@ def materialize_pto_isa_overlay(
     return dest_root
 
 
-def _install_ptoas_hook(extra_ptoas_flags: list[str]) -> None:
-    if not extra_ptoas_flags:
+def _install_ptoas_hook() -> None:
+    if not _ACTIVE_STATE['ptoas_flags']:
         return
     import pypto.backend.pto_backend as pb
     import pypto.runtime.debug.pto_rebuild as pr
@@ -173,7 +187,8 @@ def _install_ptoas_hook(extra_ptoas_flags: list[str]) -> None:
         orig_get = pb._get_ptoas_flags
 
         def wrapped_get(*args, **kwargs):
-            return tuning_mod.resolve_ptoas_flags(orig_get(*args, **kwargs), extra_ptoas_flags)
+            extra = _ACTIVE_STATE['ptoas_flags']
+            return tuning_mod.resolve_ptoas_flags(orig_get(*args, **kwargs), extra) if extra else orig_get(*args, **kwargs)
 
         wrapped_get._ptobench_wrapped = True
         wrapped_get._ptobench_orig = orig_get
@@ -183,57 +198,102 @@ def _install_ptoas_hook(extra_ptoas_flags: list[str]) -> None:
         orig_rebuild = pr._ptoas_flags
 
         def wrapped_rebuild(pto_content: str) -> list[str]:
-            return tuning_mod.resolve_ptoas_flags(orig_rebuild(pto_content), extra_ptoas_flags)
+            extra = _ACTIVE_STATE['ptoas_flags']
+            return tuning_mod.resolve_ptoas_flags(orig_rebuild(pto_content), extra) if extra else orig_rebuild(pto_content)
 
         wrapped_rebuild._ptobench_wrapped = True
         wrapped_rebuild._ptobench_orig = orig_rebuild
         pr._ptoas_flags = wrapped_rebuild
 
 
-def _install_ccec_and_orch_hooks(
-    ccec_flags: list[str],
-    ccec_aic_flags: list[str],
-    ccec_aiv_flags: list[str],
-    orch_cxx_flags: list[str],
-) -> None:
-    if not (ccec_flags or ccec_aic_flags or ccec_aiv_flags or orch_cxx_flags):
+def _install_binary_revision_hook() -> None:
+    """Mix active ccec/orch compile flags and custom simpler overlay digest into BinaryCacheContext."""
+    if not (
+        _ACTIVE_STATE['ccec_flags']
+        or _ACTIVE_STATE['ccec_aic_flags']
+        or _ACTIVE_STATE['ccec_aiv_flags']
+        or _ACTIVE_STATE['orch_cxx_flags']
+        or _ACTIVE_STATE['custom_simpler_sha256']
+    ):
+        return
+    import pypto.runtime.device_runner as dr
+
+    if getattr(dr._runtime_revision, '_ptobench_wrapped', False):
+        return
+    orig_rev = dr._runtime_revision
+
+    def wrapped_rev(compiler):
+        base = orig_rev(compiler)
+        if base is None:
+            return None
+        payload = {
+            'base': base,
+            'simpler_sha': _ACTIVE_STATE['custom_simpler_sha256'],
+            'ccec': _ACTIVE_STATE['ccec_flags'],
+            'ccec_aic': _ACTIVE_STATE['ccec_aic_flags'],
+            'ccec_aiv': _ACTIVE_STATE['ccec_aiv_flags'],
+            'orch_cxx': _ACTIVE_STATE['orch_cxx_flags'],
+        }
+        if not any(payload[k] for k in ('simpler_sha', 'ccec', 'ccec_aic', 'ccec_aiv', 'orch_cxx')):
+            return base
+        return hashlib.sha256(json.dumps(payload, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
+
+    wrapped_rev._ptobench_wrapped = True
+    wrapped_rev._ptobench_orig = orig_rev
+    dr._runtime_revision = wrapped_rev
+
+
+def _install_ccec_and_orch_hooks() -> None:
+    if not (
+        _ACTIVE_STATE['ccec_flags']
+        or _ACTIVE_STATE['ccec_aic_flags']
+        or _ACTIVE_STATE['ccec_aiv_flags']
+        or _ACTIVE_STATE['orch_cxx_flags']
+    ):
         return
     import simpler_setup.toolchain as st
     import simpler_setup.kernel_compiler as skc
 
-    if (ccec_flags or ccec_aic_flags or ccec_aiv_flags) and not getattr(
-        st.CCECToolchain.get_compile_flags, '_ptobench_wrapped', False
-    ):
+    if (
+        _ACTIVE_STATE['ccec_flags']
+        or _ACTIVE_STATE['ccec_aic_flags']
+        or _ACTIVE_STATE['ccec_aiv_flags']
+    ) and not getattr(st.CCECToolchain.get_compile_flags, '_ptobench_wrapped', False):
         orig_ccec = st.CCECToolchain.get_compile_flags
 
         def wrapped_ccec(self, core_type: str = 'aiv', **kwargs) -> list[str]:
             flags = list(orig_ccec(self, core_type=core_type, **kwargs))
-            if ccec_flags:
-                flags.extend(ccec_flags)
-            if core_type == 'aic' and ccec_aic_flags:
-                flags.extend(ccec_aic_flags)
-            elif core_type == 'aiv' and ccec_aiv_flags:
-                flags.extend(ccec_aiv_flags)
+            if _ACTIVE_STATE['ccec_flags']:
+                flags.extend(_ACTIVE_STATE['ccec_flags'])
+            if core_type == 'aic' and _ACTIVE_STATE['ccec_aic_flags']:
+                flags.extend(_ACTIVE_STATE['ccec_aic_flags'])
+            elif core_type == 'aiv' and _ACTIVE_STATE['ccec_aiv_flags']:
+                flags.extend(_ACTIVE_STATE['ccec_aiv_flags'])
             return flags
 
         wrapped_ccec._ptobench_wrapped = True
         wrapped_ccec._ptobench_orig = orig_ccec
         st.CCECToolchain.get_compile_flags = wrapped_ccec
 
-    if orch_cxx_flags and not getattr(
+    if _ACTIVE_STATE['orch_cxx_flags'] and not getattr(
         skc.KernelCompiler._orchestration_compile_flags, '_ptobench_wrapped', False
     ):
         orig_orch = skc.KernelCompiler._orchestration_compile_flags
 
         def wrapped_orch(self, toolchain) -> list[str]:
-            return [*orig_orch(self, toolchain), *orch_cxx_flags]
+            extra = _ACTIVE_STATE['orch_cxx_flags']
+            base = orig_orch(self, toolchain)
+            return [*base, *extra] if extra else base
 
         wrapped_orch._ptobench_wrapped = True
         wrapped_orch._ptobench_orig = orig_orch
         skc.KernelCompiler._orchestration_compile_flags = wrapped_orch
 
+    _install_binary_revision_hook()
 
-def _install_pypto_pass_hooks(pypto_cfg: dict[str, Any]) -> None:
+
+def _install_pypto_pass_hooks() -> None:
+    pypto_cfg = _ACTIVE_STATE['pypto'] or {}
     l0c_db = pypto_cfg.get('enable_pypto_l0c_double_buffer')
     rt_name = pypto_cfg.get('runtime')
     vlevel_name = pypto_cfg.get('verification_level')
@@ -250,19 +310,20 @@ def _install_pypto_pass_hooks(pypto_cfg: dict[str, Any]) -> None:
         pypto_ir = importlib.import_module('pypto.ir')
         from pypto.pypto_core.passes import RuntimeKind, VerificationLevel
 
-        rt_enum = RuntimeKind[rt_name.upper()] if rt_name is not None else None
-        vl_enum = VerificationLevel[vlevel_name.upper()] if vlevel_name is not None else None
-
         if not getattr(ir_compile._run_pass_pipeline, '_ptobench_wrapped', False):
             orig_pipeline = ir_compile._run_pass_pipeline
 
             def wrapped_pipeline(program, **kwargs):
-                if l0c_db is not None and kwargs.get('enable_pypto_l0c_double_buffer') is None:
-                    kwargs['enable_pypto_l0c_double_buffer'] = bool(l0c_db)
-                if rt_enum is not None and kwargs.get('runtime') is None:
-                    kwargs['runtime'] = rt_enum
-                if vl_enum is not None and kwargs.get('verification_level') is None:
-                    kwargs['verification_level'] = vl_enum
+                cfg = _ACTIVE_STATE['pypto'] or {}
+                cur_l0c = cfg.get('enable_pypto_l0c_double_buffer')
+                cur_rt = cfg.get('runtime')
+                cur_vl = cfg.get('verification_level')
+                if cur_l0c is not None and kwargs.get('enable_pypto_l0c_double_buffer') is None:
+                    kwargs['enable_pypto_l0c_double_buffer'] = bool(cur_l0c)
+                if cur_rt is not None and kwargs.get('runtime') is None:
+                    kwargs['runtime'] = RuntimeKind[cur_rt.upper()]
+                if cur_vl is not None and kwargs.get('verification_level') is None:
+                    kwargs['verification_level'] = VerificationLevel[cur_vl.upper()]
                 return orig_pipeline(program, **kwargs)
 
             wrapped_pipeline._ptobench_wrapped = True
@@ -273,8 +334,9 @@ def _install_pypto_pass_hooks(pypto_cfg: dict[str, Any]) -> None:
             orig_compile = ir_compile.compile
 
             def wrapped_compile(program, **kwargs):
-                if kwargs.get('emit_source_loc') is None:
-                    kwargs['emit_source_loc'] = bool(emit_loc)
+                cur_emit = (_ACTIVE_STATE['pypto'] or {}).get('emit_source_loc')
+                if cur_emit is not None and kwargs.get('emit_source_loc') is None:
+                    kwargs['emit_source_loc'] = bool(cur_emit)
                 return orig_compile(program, **kwargs)
 
             wrapped_compile._ptobench_wrapped = True
@@ -286,7 +348,6 @@ def _install_pypto_pass_hooks(pypto_cfg: dict[str, Any]) -> None:
     if disabled_passes:
         from pypto.ir.pass_manager import PassManager
 
-        disabled_set = set(disabled_passes)
         if not getattr(PassManager._get_pass_factories, '_ptobench_wrapped', False):
             orig_factories = PassManager._get_pass_factories
 
@@ -294,13 +355,15 @@ def _install_pypto_pass_hooks(pypto_cfg: dict[str, Any]) -> None:
                 factories = orig_factories(
                     strategy, analyze_auto_scopes_for_deps=analyze_auto_scopes_for_deps
                 )
+                disabled_set = set((_ACTIVE_STATE['pypto'] or {}).get('disabled_passes') or ())
+                if not disabled_set:
+                    return factories
                 kept = []
                 for factory in factories:
                     fname = getattr(factory, '__name__', '')
                     if fname in disabled_set:
                         continue
                     if fname == '<lambda>':
-                        # Check instantiated pass name for lambda-wrapped passes (e.g. auto_derive_task_dependencies).
                         try:
                             inst = factory()
                             inst_name = getattr(inst, 'name', '')
@@ -317,34 +380,61 @@ def _install_pypto_pass_hooks(pypto_cfg: dict[str, Any]) -> None:
 
 
 def install_fullstack_hooks(fullstack: dict[str, Any] | None) -> None:
-    """Install all active full-stack compiler/pass hooks for the current process."""
+    """Install or update all active full-stack compiler/pass hooks for the current process."""
     global _HOOKS_INSTALLED_KEY
-    if not fullstack:
+    cfg = fullstack or {}
+    key = json.dumps(cfg, sort_keys=True, separators=(',', ':'))
+    _ACTIVE_STATE['ptoas_flags'] = list(cfg.get('ptoas_flags') or ())
+    _ACTIVE_STATE['ccec_flags'] = list(cfg.get('ccec_flags') or ())
+    _ACTIVE_STATE['ccec_aic_flags'] = list(cfg.get('ccec_aic_flags') or ())
+    _ACTIVE_STATE['ccec_aiv_flags'] = list(cfg.get('ccec_aiv_flags') or ())
+    _ACTIVE_STATE['orch_cxx_flags'] = list(cfg.get('orch_cxx_flags') or ())
+    _ACTIVE_STATE['pypto'] = dict(cfg.get('pypto') or {})
+    if not cfg:
+        _HOOKS_INSTALLED_KEY = None
         return
-    key = json.dumps(fullstack, sort_keys=True, separators=(',', ':'))
     if _HOOKS_INSTALLED_KEY == key:
         return
     _HOOKS_INSTALLED_KEY = key
 
-    _install_ptoas_hook(list(fullstack.get('ptoas_flags') or ()))
-    _install_ccec_and_orch_hooks(
-        list(fullstack.get('ccec_flags') or ()),
-        list(fullstack.get('ccec_aic_flags') or ()),
-        list(fullstack.get('ccec_aiv_flags') or ()),
-        list(fullstack.get('orch_cxx_flags') or ()),
-    )
-    _install_pypto_pass_hooks(fullstack.get('pypto') or {})
+    _install_ptoas_hook()
+    _install_ccec_and_orch_hooks()
+    _install_pypto_pass_hooks()
 
 
-def install_simpler_runtime_override(simpler_lib_dir: str | Path | None) -> None:
-    """Redirect simpler RuntimeBuilder._LIB_DIR to custom prebuilt runtime .so directory."""
-    if not simpler_lib_dir:
-        return
-    lib_path = Path(simpler_lib_dir).resolve()
-    if not lib_path.is_dir():
-        raise FileNotFoundError(f'custom simpler lib directory missing: {lib_path}')
-    import simpler_setup.runtime_builder as rb
+def install_simpler_runtime_override(
+    simpler_lib_dir: str | Path | None,
+    *,
+    simpler_src_root: str | Path | None = None,
+    simpler_sha256: str | None = None,
+) -> None:
+    """Redirect simpler RuntimeBuilder._LIB_DIR and KernelCompiler PROJECT_ROOT to custom overlays."""
+    if simpler_lib_dir:
+        lib_path = Path(simpler_lib_dir).resolve()
+        if not lib_path.is_dir():
+            raise FileNotFoundError(f'custom simpler lib directory missing: {lib_path}')
+        import simpler_setup.runtime_builder as rb
 
-    rb.RuntimeBuilder._LIB_DIR = lib_path
-    if hasattr(rb, '_LIB_DIR'):
-        rb._LIB_DIR = lib_path
+        rb.RuntimeBuilder._LIB_DIR = lib_path
+        if hasattr(rb, '_LIB_DIR'):
+            rb._LIB_DIR = lib_path
+
+    if simpler_src_root:
+        src_path = Path(simpler_src_root).resolve()
+        if not src_path.is_dir():
+            raise FileNotFoundError(f'custom simpler src directory missing: {src_path}')
+        import simpler_setup.compile_paths as scp
+        import simpler_setup.environment as senv
+        import simpler_setup.kernel_compiler as skc
+        import simpler_setup.runtime_builder as rb
+        import simpler_setup.runtime_compiler as rc
+
+        scp.PROJECT_ROOT = src_path
+        senv.PROJECT_ROOT = src_path
+        skc.PROJECT_ROOT = src_path
+        rb.PROJECT_ROOT = src_path
+        rc.PROJECT_ROOT = src_path
+
+    if simpler_sha256:
+        _ACTIVE_STATE['custom_simpler_sha256'] = str(simpler_sha256)
+        _install_binary_revision_hook()

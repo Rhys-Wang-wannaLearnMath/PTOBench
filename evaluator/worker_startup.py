@@ -22,8 +22,12 @@ def install(metadata_path='/ptobench/worker.json'):
     metadata = json.loads(Path(metadata_path).read_text())
     try:
         import fullstack_hooks
-        if metadata.get('custom_simpler_lib_dir'):
-            fullstack_hooks.install_simpler_runtime_override(metadata['custom_simpler_lib_dir'])
+        if metadata.get('custom_simpler_lib_dir') or metadata.get('custom_simpler_src_root'):
+            fullstack_hooks.install_simpler_runtime_override(
+                metadata.get('custom_simpler_lib_dir'),
+                simpler_src_root=metadata.get('custom_simpler_src_root'),
+                simpler_sha256=metadata.get('custom_simpler_sha256'),
+            )
         if metadata.get('fullstack_tuning'):
             fullstack_hooks.install_fullstack_hooks(metadata['fullstack_tuning'])
     except ImportError:

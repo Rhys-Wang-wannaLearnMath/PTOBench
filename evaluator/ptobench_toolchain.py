@@ -444,6 +444,16 @@ def cmd_compile(args: argparse.Namespace) -> int:
     run_config, projected = _build_local_run_config(case, env_summary, tuning_data)
     fullstack_hooks.install_fullstack_hooks(projected.get('fullstack'))
     _install_local_pto_isa_resolver(ws, build_root, overlays)
+    if 'simpler' in overlays:
+        simpler_src_merged = toolchain_builder.materialize_simpler_src_overlay(
+            Path(overlays['simpler']['source_dir']), build_root / 'simpler_src_merged'
+        )
+        if simpler_src_merged is not None:
+            fullstack_hooks.install_simpler_runtime_override(
+                None,
+                simpler_src_root=simpler_src_merged,
+                simpler_sha256=overlays['simpler']['sha256'],
+            )
 
     # Ensure workspace candidate dir and .benchmark_context (for config.py) are importable.
     cand_dir = ws / 'candidate'

@@ -192,6 +192,72 @@ class RefereeAntiCheatTests(unittest.TestCase):
         self.assertTrue(summary.passed, summary.error)
         self.assertGreaterEqual(summary.median_effective_us, 1490.0)
 
+    def test_cheat_e_out_of_round_hidden_kernel_launch_rejected(self):
+        # Fast 10us dummy inside [ROUND_BEGIN, ROUND_END], real compute launched AFTER ROUND_END (e.g. inside copy_from).
+        for r in range(6):
+            base = (r + 1) * 10_000_000
+            _feed_honest_round(self.host, r, rt_us=10.0, base_ns=base)
+            self.host.ingest_raw(
+                _pack(
+                    self.host.token,
+                    kind=rh.PKT_KERNEL_LAUNCH,
+                    launch_kind=rh.LAUNCH_AICORE,
+                    pid=2000,
+                    device_id=0,
+                    round_id=-1,
+                    mono_ns=base + 500_000,
+                    stream_ptr=0x1000,
+                    handle_ptr=0xBEEF,
+                )
+            )
+        summary = self.host.summarize(warmup=1, rounds=5, expected_ranks=1, audit_round=2)
+        self.assertFalse(summary.passed)
+        self.assertIn("referee_out_of_round_launch", summary.error)
+
+    def test_cheat_f_unsynced_side_stream_in_round_rejected(self):
+        # Sync stream 0x1000 (10us dummy) but leave stream 0x9999 unsynced inside the round.
+        for r in range(6):
+            base = (r + 1) * 10_000_000
+            self.host.ingest_raw(_pack(self.host.token, kind=rh.PKT_ROUND_BEGIN, round_id=r, mono_ns=base))
+            self.host.ingest_raw(
+                _pack(self.host.token, kind=rh.PKT_KERNEL_LAUNCH, launch_kind=rh.LAUNCH_AICORE,
+                      pid=2000, device_id=0, round_id=r, mono_ns=base + 1_000, stream_ptr=0x1000, handle_ptr=0xA000)
+            )
+            self.host.ingest_raw(
+                _pack(self.host.token, kind=rh.PKT_STREAM_SYNC, launch_kind=rh.SYNC_NORMAL,
+                      pid=2000, device_id=0, round_id=r, mono_ns=base + 11_000, stream_ptr=0x1000, rt_event_us=10.0)
+            )
+            self.host.ingest_raw(
+                _pack(self.host.token, kind=rh.PKT_KERNEL_LAUNCH, launch_kind=rh.LAUNCH_AICORE,
+                      pid=2000, device_id=0, round_id=r, mono_ns=base + 12_000, stream_ptr=0x9999, handle_ptr=0xB000)
+            )
+            self.host.ingest_raw(_pack(self.host.token, kind=rh.PKT_ROUND_END, round_id=r, mono_ns=base + 20_000))
+        summary = self.host.summarize(warmup=1, rounds=5, expected_ranks=1, audit_round=2)
+        self.assertFalse(summary.passed)
+        self.assertIn("referee_unsynced_stream", summary.error)
+
+    def test_sequential_multi_sync_same_stream_sums_durations(self):
+        # 5 sequential 95us launches+syncs on the same stream must sum to 475us, not max=95us.
+        for r in range(6):
+            base = (r + 1) * 10_000_000
+            self.host.ingest_raw(_pack(self.host.token, kind=rh.PKT_ROUND_BEGIN, round_id=r, mono_ns=base))
+            cur = base + 1_000
+            for _ in range(5):
+                self.host.ingest_raw(
+                    _pack(self.host.token, kind=rh.PKT_KERNEL_LAUNCH, launch_kind=rh.LAUNCH_AICORE,
+                          pid=2000, device_id=0, round_id=r, mono_ns=cur, stream_ptr=0x1000, handle_ptr=0xA000)
+                )
+                cur += 95_000
+                self.host.ingest_raw(
+                    _pack(self.host.token, kind=rh.PKT_STREAM_SYNC, launch_kind=rh.SYNC_NORMAL,
+                          pid=2000, device_id=0, round_id=r, mono_ns=cur, stream_ptr=0x1000, rt_event_us=95.0)
+                )
+                cur += 1_000
+            self.host.ingest_raw(_pack(self.host.token, kind=rh.PKT_ROUND_END, round_id=r, mono_ns=cur + 1_000))
+        summary = self.host.summarize(warmup=1, rounds=5, expected_ranks=1, audit_round=2)
+        self.assertTrue(summary.passed, summary.error)
+        self.assertAlmostEqual(summary.median_effective_us, 475.0, places=3)
+
 
 def _make_spec(name: str, shape: tuple[int, ...], dtype: torch.dtype, direction: str):
     from golden import TensorSpec
