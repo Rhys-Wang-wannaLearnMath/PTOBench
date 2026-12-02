@@ -12,8 +12,10 @@ exposes these tools through the `cannbot` MCP server; Pi exposes the same names
 through a local extension. Stage selection and handoff contents are yours to
 produce according to the original instructions.
 
-All main and stage sessions can directly use the public PTOBench CLI. Use its
-evaluate/profile commands for hardware experiments. Their results and artifact
+All main and stage sessions can directly use the public PTOBench CLI (`ptobench`)
+for hardware experiments and the 0-budget offline CLI (`ptobench-toolchain`) with
+clean read-only 4-layer stack sources at `../../pto_stack_src/` (`$PTOBENCH_STACK_SRC_ROOT`;
+see `.benchmark_context/TOOLCHAIN_GUIDE.md`). Their results and artifact
 paths are returned unchanged. API choices, original scripts and profiling data
 interpretation belong to the method. No benchmark-specific API or profile
 conversion is provided.

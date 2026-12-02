@@ -142,9 +142,8 @@ def collect(root, profile, workspace, *, started, close_reason):
     if not started:
         return {**result, 'status': 'not_started'}
     native = root / 'agent/native'
-    native_store = native
-    if root.parent.name == 'dispatches' and root.parent.parent.name == 'method':
-        native_store = root.parents[2] / 'agent/native'
+    is_dispatch = root.parent.name == 'dispatches' and root.parent.parent.name == 'method'
+    native_store = root.parents[2] / 'agent/native' if is_dispatch else native
     with file_tree.open_directory(native, create=True):
         pass
     events = root / 'stdout.log'
@@ -159,6 +158,9 @@ def collect(root, profile, workspace, *, started, close_reason):
     if backend == 'codex':
         store = (config_directory(profile) / 'sessions').resolve()
         candidates = [path for identity in sorted(ids) for path in store.glob(f'**/*{identity}*.jsonl')]
+    elif is_dispatch and not ids:
+        # Shared agent/native holds sibling dispatches; never attribute another dispatch's file when this one emitted no session id.
+        candidates = []
     else:
         candidates = list(native_store.glob('*.jsonl'))
     for path in sorted(set(candidates)):

@@ -5,6 +5,17 @@ import json
 from typing import Any
 
 
+_FULLSTACK_GUIDANCE = (
+    "\n\nFull-stack workspace capabilities: you may edit `candidate/` Python sources, 4-layer "
+    "`candidate/tuning.json` v2 (PyPTO passes, `ptoas_flags`, `ccec_*_flags`, `simpler`), "
+    "`.pto`/`.cpp` overrides under `candidate/ir_override/`, and sparse toolchain source overlays "
+    "under `candidate/toolchain/` backed by clean read-only sources at `../../pto_stack_src/` "
+    "(`$PTOBENCH_STACK_SRC_ROOT`). Read `.benchmark_context/TOOLCHAIN_GUIDE.md` and use "
+    "`ptobench-toolchain` (`compile`, `lock-ir`, `checkout`, `build`, `status`) on CPU at "
+    "0 hardware-action budget before calling `ptobench evaluate .`."
+)
+
+
 def role_prompt(role: str, task_context: Any, *, correction: str | None = None) -> str:
     if isinstance(task_context, str):
         context = task_context
@@ -45,6 +56,8 @@ def role_prompt(role: str, task_context: Any, *, correction: str | None = None) 
             "status=\"fail\" or \"incomplete\" with the reason. Do not recursively scan the Session, "
             "search unrelated archives, or probe CLI behavior; use the supplied dossier and cite its refs."
         )
+    if role == "Assembler":
+        prompt += _FULLSTACK_GUIDANCE
     if role == "Lead":
         prompt += (
             "\n\nRoundPlan team contract: Round 0 requires Compute, Dataflow, and Schedule exactly once. "
@@ -103,6 +116,7 @@ def role_prompt(role: str, task_context: Any, *, correction: str | None = None) 
             "`ptobench fork` or act on another workspace. Use the bound Analyzer tools for diagnostics. "
             "Do not supply Candidate digests, Event identities, correctness, latency, or a result status; "
             "the Host derives those facts from the Session ledger."
+            + _FULLSTACK_GUIDANCE
         )
     if correction:
         prompt += "\n\nYour previous response could not be parsed as a JSON object. " + correction

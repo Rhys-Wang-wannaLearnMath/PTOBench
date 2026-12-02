@@ -179,3 +179,12 @@ def test_assembler_prompt_requires_the_host_decision_contract(context):
     )
     assert "final AssemblerDecision" in prompt
     assert all(field in prompt for field in required_fields)
+
+
+@pytest.mark.parametrize("role", ["Compute", "Dataflow", "Schedule", "Assembler"])
+def test_tuner_and_assembler_prompts_include_fullstack_toolchain_guidance(role):
+    context = {"round_id": 0, "dossier_mount": ".ptomni_dossier"} if role == "Assembler" else {"round_plan": {"allowed_actions": ["tuner_evaluate"]}}
+    prompt = role_prompt(role, context)
+    for token in ("../../pto_stack_src/", "$PTOBENCH_STACK_SRC_ROOT", ".benchmark_context/TOOLCHAIN_GUIDE.md", "ptobench-toolchain", "candidate/toolchain/", "candidate/ir_override/"):
+        assert token in prompt, f"{role} missing {token}"
+    assert "/ptobench/" not in prompt

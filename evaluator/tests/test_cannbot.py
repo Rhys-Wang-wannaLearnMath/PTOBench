@@ -125,7 +125,7 @@ for (let i=0;i<requests.length;i++) {
         node=shutil.which('node')
         if not node:
             raise AssertionError('Pi bridge cannot resolve Node: PATH=' + repr(os.environ.get('PATH')) +
-                                 ', mounted=' + repr(Path('/ptobench/runtime/node').exists()))
+                                 ', mounted=' + repr(Path('/run/ptobench/internal/runtime/node').exists()))
         p=subprocess.run([node,'--experimental-strip-types','--input-type=module','-e',script,extension,json.dumps(requests),json.dumps(control)],stdout=subprocess.PIPE,stderr=subprocess.PIPE)
         if p.returncode: reply(p.stderr.decode(),p.returncode)
         results=[json.loads(line) for line in p.stdout.decode().splitlines()]
@@ -153,7 +153,10 @@ for (let i=0;i<requests.length;i++) {
         server.stdin.close(); server.wait(timeout=10)
     record({'type':'bridge_results','results':results})
     if control.get('native_error_main'):
-        record({'type':'turn.failed','error':{'message':'Original native model failure'}})
+        if backend == 'pi':
+            record({'type':'message_end','message':{'role':'assistant','content':[],'stopReason':'error','errorMessage':'Original native model failure'}})
+        else:
+            record({'type':'turn.failed','error':{'message':'Original native model failure'}})
         sys.exit(0)
     reply('Original main answer')
 else:
@@ -202,6 +205,8 @@ else:
             if backend != 'pi':
                 Path(control['ready']).write_text('ready')
                 Path(control['child_pid']).write_text(str(os.getpid()))
+            elif control.get('hang_child'):
+                (Path.cwd() / 'candidate/.fake-agent-hang-ready').write_text('ready')
             while True: time.sleep(.02)
         if control.get('fail_child'): reply('Original failed stage answer',7)
         reply('Original evaluate stage answer')
@@ -438,8 +443,8 @@ const { execFileSync } = require('node:child_process');
 const args = process.argv.slice(2);
 const sessionIndex = args.indexOf('--session-dir');
 if (sessionIndex < 0) throw new Error('Pi did not receive its native Session directory');
-for (const extension of ['/ptobench/pi-tools/ptobench-file-guard.mjs',
-                         '/ptobench/pi-tools/cannbot-extension.ts']) {
+for (const extension of ['/run/ptobench/internal/pi-tools/ptobench-file-guard.mjs',
+                         '/run/ptobench/internal/pi-tools/cannbot-extension.ts']) {
   const index = args.indexOf('--extension');
   if (index < 0 || !args.includes(extension)) throw new Error('Pi is missing trusted extension ' + extension);
 }
@@ -494,7 +499,7 @@ function assertDenied(action) {
     return;
   }
   if (process.env.PTOBENCH_SANDBOX !== '1') throw new Error('Pi child is not sandboxed');
-  if (process.env.PTOBENCH_API_PROXY_SOCKET !== '/ptobench/network/api.sock') {
+  if (process.env.PTOBENCH_API_PROXY_SOCKET !== '/run/ptobench/internal/network/api.sock') {
     throw new Error('Pi child received the wrong Gateway socket path');
   }
   await new Promise((resolve, reject) => {
@@ -511,8 +516,8 @@ function assertDenied(action) {
   fs.readFileSync(path.join(workerPath, '.benchmark_context/config.py'), 'utf8');
   assertDenied(() => fs.writeFileSync(path.join(workerPath, '.benchmark_context/config.py'), 'changed'));
   assertDenied(() => fs.renameSync(workerPath, workerPath + '-replaced'));
-  const shellCode = 'python3 -c "import pathlib; assert not pathlib.Path(\'/ptobench/pi-config/settings.json\').exists(); assert not pathlib.Path(\'/ptobench/pi-tools/cannbot-extension.ts\').exists(); assert not pathlib.Path(\'/ptobench/agent-sessions/session.jsonl\').exists()"';
-  execFileSync('/ptobench/pi-tools/ptobench-shell', ['-c', shellCode], {encoding:'utf8'});
+  const shellCode = 'python3 -c "import pathlib; assert not pathlib.Path(\'/ptobench\').exists(); assert not pathlib.Path(\'/run/ptobench/internal/pi-config/settings.json\').exists(); assert not pathlib.Path(\'/run/ptobench/internal/pi-tools/cannbot-extension.ts\').exists(); assert not pathlib.Path(\'/run/ptobench/internal/agent-sessions/session.jsonl\').exists()"';
+  execFileSync('/run/ptobench/internal/pi-tools/ptobench-shell', ['-c', shellCode], {encoding:'utf8'});
   answer('child published Worker ' + workerPath);
 })().catch(error => { process.stderr.write(String(error.stack || error) + '\\n'); process.exit(1); });
 '''.replace('__AGENT_UID__', str(agent_uid)))
@@ -585,7 +590,7 @@ function assertDenied(action) {
             self.assertFalse(result['is_error'], result)
             self.assertIn('child published Worker', result['answer'])
             self.assertEqual(len(manifests), 2)
-            dynamic_mounts = {'/ptobench/runtime/bridge', '/ptobench/cannbot.sock'}
+            dynamic_mounts = {'/run/ptobench/internal/runtime/bridge', '/run/ptobench/cannbot.sock'}
 
             def stable_manifest(manifest):
                 mounts = []
@@ -598,14 +603,15 @@ function assertDenied(action) {
             self.assertEqual(stable_manifest(manifests[0]), stable_manifest(manifests[1]))
             for manifest in manifests:
                 self.assertEqual(manifest['network'], 'model_api_only')
+                self.assertFalse(any(item['destination'].startswith('/ptobench') for item in manifest['mounts']))
                 self.assertTrue(any(item['source'] == str(root / 'workspaces')
                                     and item['destination'] == str(root / 'workspaces')
                                     and item['access'] == 'rw' for item in manifest['mounts']))
                 bridge = next(item for item in manifest['mounts']
-                              if item['destination'] == '/ptobench/runtime/bridge')
+                              if item['destination'] == '/run/ptobench/internal/runtime/bridge')
                 self.assertEqual(Path(bridge['source']).parent, root / 'agent/.runtime')
                 tool_socket = next(item for item in manifest['mounts']
-                                   if item['destination'] == '/ptobench/cannbot.sock')
+                                   if item['destination'] == '/run/ptobench/cannbot.sock')
                 self.assertEqual(Path(tool_socket['source']).name, 'tools.sock')
                 self.assertTrue(Path(tool_socket['source']).parent.name.startswith('ptb-cannbot-'))
             record = session.read_session(root)
@@ -705,12 +711,12 @@ function assertDenied(action) {
                         probe = (
                             'import json\nfrom pathlib import Path\n'
                             f'p=Path({str(worker)!r})\n'
-                            'native=Path(\'/ptobench/agent-sessions\')\n'
+                            'native=Path(\'/run/ptobench/internal/agent-sessions\')\n'
                             'candidate=p/\'candidate/candidate.py\'\n'
                             'checks={\'candidate_readable\':candidate.is_file() and candidate.stat().st_size > 0, '
                             '\'context_readable\':(p/\'.benchmark_context/config.py\').is_file(), '
-                            '\'pi_config_hidden\':not Path(\'/ptobench/pi-config/settings.json\').exists(), '
-                            '\'pi_tools_hidden\':not Path(\'/ptobench/pi-tools/cannbot-extension.ts\').exists(), '
+                            '\'pi_config_hidden\':not Path(\'/run/ptobench/internal/pi-config/settings.json\').exists(), '
+                            '\'pi_tools_hidden\':not Path(\'/run/ptobench/internal/pi-tools/cannbot-extension.ts\').exists(), '
                             '\'native_sessions_empty\':not native.exists() or '
                             '(native.is_dir() and not any(native.iterdir()))}\n'
                             'print(json.dumps(checks))'
@@ -902,7 +908,7 @@ function assertDenied(action) {
             self.assertEqual((Path(worker_path['path']) / 'candidate/candidate.py').read_text(),
                              'from helper import CHILD_VALUE\n')
             self.assertEqual(len(manifests), 2)
-            dynamic = {'/ptobench/runtime/bridge', '/ptobench/cannbot.sock'}
+            dynamic = {'/run/ptobench/internal/runtime/bridge', '/run/ptobench/cannbot.sock'}
             stable = lambda manifest: {**manifest, 'mounts': [
                 {**item, 'source': '<dispatch-specific>'} if item['destination'] in dynamic else item
                 for item in manifest['mounts']]}
@@ -1081,10 +1087,39 @@ class CANNBotTests(ActionTestBase):
                     config, 'pypto-op-orchestrator', large_task, parent=None, tool_call_id=None)
 
             self.assertEqual(len(observed['prompt_args']), 1)
-            self.assertTrue(observed['prompt_args'][0].startswith('@/ptobench/pi-tools/'))
+            self.assertTrue(observed['prompt_args'][0].startswith('@/run/ptobench/internal/pi-tools/'))
             self.assertIn(large_task, observed['prompt'])
             self.assertEqual(observed['mode'], 0o440)
             self.assertFalse(list((session_root / 'agent/pi-tools').glob('*-prompt.txt')))
+
+    def test_cannbot_main_and_substage_prompts_include_fullstack_pto_stack_src_contract(self):
+        from modes.cannbot import runner as cann_bot_runner
+        with tempfile.TemporaryDirectory(prefix='cannbot-fullstack-prompt-') as temporary:
+            root = Path(temporary)
+            run_root = root / 'session'
+            ws = run_root / 'workspaces/worker_000'
+            ws.mkdir(parents=True)
+            profile = {'backend': 'pi', 'argv': ['pi', '{prompt}'], 'env': {}, 'sha256': 'hash'}
+            request = {
+                'experiment': {'mode': 'cannbot', 'case': 'fixture.case', 'optimizer': {'id': 'opt'}},
+                'context': {'session_root': str(run_root), 'workspace': str(ws),
+                            'case': {'case_id': 'fixture.case', 'module': 'candidate.py', 'entry': 'run'},
+                            'budget': {'max_hardware_actions': 10}},
+                'preflight': {'profile': profile, 'backend': {'backend': 'pi', 'version': '1.0'}},
+            }
+            with patch.object(cann_bot_runner.provenance, 'freeze_agent', return_value={}), \
+                 patch.object(cann_bot_runner.isolation, 'enabled', return_value=False):
+                prepared = cann_bot_runner.prepare(request)
+            main_prompt = prepared['records']['prompt.txt']
+            for token in ('../../pto_stack_src/', '$PTOBENCH_STACK_SRC_ROOT', '.benchmark_context/TOOLCHAIN_GUIDE.md', 'ptobench-toolchain'):
+                self.assertIn(token, main_prompt)
+            cfg = prepared['records']['method/config.json']
+            cfg['config_path'] = str(run_root / 'method/config.json')
+            dispatch_dir = run_root / 'method/dispatches/d1'
+            dispatch_dir.mkdir(parents=True)
+            _, _, stage_prompt, _ = cann_bot_runtime.command(cfg, dispatch_dir, 'pypto-op-optimizer', 'optimize kernel', allow_task=False)
+            for token in ('../../pto_stack_src/', '$PTOBENCH_STACK_SRC_ROOT', '.benchmark_context/TOOLCHAIN_GUIDE.md', 'ptobench-toolchain'):
+                self.assertIn(token, stage_prompt)
 
     def test_pi_dispatch_fails_closed_when_sandbox_is_disabled(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -1280,20 +1315,36 @@ class CANNBotTests(ActionTestBase):
         main = next(state for state in self.dispatches(root) if state['parent_dispatch_id'] is None)
         result = json.loads((root / 'method/dispatches' / main['id'] / 'result.json').read_text())
         self.assertEqual(result['exit_code'], 0)
-        self.assertEqual(result['error'], {'message': 'Original native model failure'})
+        self.assertEqual(result['error'], 'Original native model failure')
         self.assertTrue(result['is_error'])
 
     def test_interrupt_stops_child_and_retains_pending_task_input(self):
-        child = self.repo / 'child.pid'
-        self.cannbot_config(hang_child=True, child_pid=str(child))
+        self.cannbot_config(hang_child=True)
         process = self.launch(True)
-        self.wait_file(self.ready, process)
-        self.wait_file(child, process)
+        deadline = time.monotonic() + 30
+        ready_marker = None
+        while time.monotonic() < deadline and ready_marker is None:
+            try:
+                matches = list(self.runs.glob('*/*/*/workspaces/*/candidate/.fake-agent-hang-ready'))
+            except OSError:
+                matches = []
+            if matches:
+                ready_marker = matches[0]
+                break
+            if process.poll() is not None:
+                break
+            time.sleep(.05)
+        self.assertIsNotNone(ready_marker, f'child did not reach hang-ready: exit={process.poll()}')
+        run_root = ready_marker.parents[3]
+        child_dispatch = next(
+            state for state in self.dispatches(run_root) if state.get('parent_dispatch_id') is not None
+        )
+        child_host_pid = child_dispatch['process']['pid']
         process.send_signal(signal.SIGINT)
         value, _, error = self.result(process)
         self.assertEqual(process.returncode, 130, (value, error.decode()))
         root, _ = self.assert_final(value, 1)
-        self.assertIsNone(session.process_identity(int(child.read_text())))
+        self.assertIsNone(session.process_identity(child_host_pid))
         self.assertTrue(any(state['status'] == 'interrupted' for state in self.dispatches(root)))
         self.assertTrue(list((root / 'method/tools').glob('*/interrupted.json')))
         self.assertEqual(json.loads((root / 'agent/session.json').read_text())['status'], 'recorded')

@@ -79,6 +79,8 @@ def command(config, directory, role, task, allow_task):
         # of the parent's Task handoff. Original role/skill bytes stay intact.
         task = ("Read .benchmark_context/README.md for the Case contract, editable options, CLI commands and result locations.\n"
                 "Edit Candidate source under `candidate/` and tuning options in `candidate/tuning.json`.\n"
+                "You also have full-stack control over all 4 compiler/runtime layers (PyPTO passes, PTOAS flags, CCEC/PTO-ISA kernels, Simpler runtime), `.pto`/`.cpp` IR overrides, and sparse source overlays under `candidate/toolchain/` backed by clean read-only sources at `../../pto_stack_src/` (`$PTOBENCH_STACK_SRC_ROOT`).\n"
+                "Read `.benchmark_context/TOOLCHAIN_GUIDE.md` and use `ptobench-toolchain` (`compile`, `lock-ir`, `checkout`, `build`, `status`) on CPU at 0 hardware-action budget before calling `ptobench evaluate .`.\n"
                 "After changing source or settings, use ptobench evaluate . to check correctness and clean latency.\n"
                 "The `ptobench` command is available on PATH and operates on this Session's registered workspace.\n"
                 + f"Share this Bench Session's hardware-action budget of {config['hardware_budget']} accepted `ptobench evaluate` or `ptobench profile` actions; "
