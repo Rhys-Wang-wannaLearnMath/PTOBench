@@ -81,7 +81,8 @@ class WorkspaceFullstackGuideTests(unittest.TestCase):
         )
         self.assertIn('.benchmark_context/TOOLCHAIN_GUIDE.md', prompt)
         self.assertIn('ptobench-toolchain', prompt)
-        self.assertIn('/ptobench/toolchain_src/', prompt)
+        self.assertIn('../../pto_stack_src/', prompt)
+        self.assertIn('$PTOBENCH_STACK_SRC_ROOT', prompt)
         self.assertIn('Hardware-action budget: 60', prompt)
         for forbidden in ('perfetto', 'ptoanalyzer', 'wiki', 'knowledge'):
             self.assertNotIn(forbidden, prompt.lower())
