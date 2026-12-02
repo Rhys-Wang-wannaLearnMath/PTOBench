@@ -168,7 +168,19 @@ def _strip_ssa(name: str) -> str:
     return name
 
 
-def _is_full_tail_slices(slc: ast.AST, tail_shape: tuple[int, ...]) -> bool:
+def _resolve_bound(node: ast.AST, dim_bindings: dict[str, int] | None) -> int | None:
+    if isinstance(node, ast.Constant) and isinstance(node.value, int) and not isinstance(node.value, bool):
+        return int(node.value)
+    if isinstance(node, ast.Name) and dim_bindings and node.id in dim_bindings:
+        return int(dim_bindings[node.id])
+    return None
+
+
+def _is_full_tail_slices(
+    slc: ast.AST,
+    tail_shape: tuple[int, ...],
+    dim_bindings: dict[str, int] | None = None,
+) -> bool:
     """Check that indexing is `[rank_idx]` or `[rank_idx, 0:d1, 0:d2, ...]`."""
     if isinstance(slc, ast.Tuple):
         if not slc.elts:
@@ -191,9 +203,44 @@ def _is_full_tail_slices(slc: ast.AST, tail_shape: tuple[int, ...]) -> bool:
             return False
         if elem.lower is not None and not (isinstance(elem.lower, ast.Constant) and elem.lower.value == 0):
             return False
-        if elem.upper is not None and not (isinstance(elem.upper, ast.Constant) and elem.upper.value == dim):
+        if elem.upper is not None and _resolve_bound(elem.upper, dim_bindings) != dim:
             return False
     return True
+
+
+def _extract_shape_dim_bindings(entry_fn: ast.FunctionDef, spec_by_name: dict[str, Any]) -> dict[str, int]:
+    """Extract `SYM = tensors["name__ssa_v0"].shape[k]` integer bindings from host_orch.py."""
+    bindings: dict[str, int] = {}
+    for stmt in ast.walk(entry_fn):
+        if not isinstance(stmt, ast.Assign) or len(stmt.targets) != 1 or not isinstance(stmt.targets[0], ast.Name):
+            continue
+        val = stmt.value
+        if (
+            isinstance(val, ast.Subscript)
+            and isinstance(val.value, ast.Attribute)
+            and val.value.attr == "shape"
+            and isinstance(val.slice, ast.Constant)
+            and isinstance(val.slice.value, int)
+            and not isinstance(val.slice.value, bool)
+        ):
+            axis = int(val.slice.value)
+            base_expr = val.value.value
+            base_name: str | None = None
+            if (
+                isinstance(base_expr, ast.Subscript)
+                and isinstance(base_expr.value, ast.Name)
+                and base_expr.value.id == "tensors"
+                and isinstance(base_expr.slice, ast.Constant)
+                and isinstance(base_expr.slice.value, str)
+            ):
+                base_name = _strip_ssa(base_expr.slice.value)
+            elif isinstance(base_expr, ast.Name):
+                base_name = base_expr.id
+            if base_name and base_name in spec_by_name:
+                shape = spec_by_name[base_name].shape
+                if 0 <= axis < len(shape):
+                    bindings[stmt.targets[0].id] = int(shape[axis])
+    return bindings
 
 
 def _rank_sliced_param_names(compiled: Any, specs: list[Any], world_size: int) -> set[str]:
@@ -242,6 +289,7 @@ def _rank_sliced_param_names(compiled: Any, specs: list[Any], world_size: int) -
         for child in ast.iter_child_nodes(parent):
             parents[id(child)] = parent
 
+    dim_bindings = _extract_shape_dim_bindings(entry_fn, spec_by_name)
     referenced: set[str] = set()
     disqualified: set[str] = set()
 
@@ -257,10 +305,13 @@ def _rank_sliced_param_names(compiled: Any, specs: list[Any], world_size: int) -
             base = _strip_ssa(node.slice.value)
             if base not in spec_by_name:
                 continue
-            referenced.add(base)
             parent = parents.get(id(node))
+            # Reading `.shape` on a StackedDeviceTensor is valid and does not disqualify stacking.
+            if isinstance(parent, ast.Attribute) and parent.value is node and parent.attr == "shape":
+                continue
+            referenced.add(base)
             tail = tuple(int(d) for d in spec_by_name[base].shape[1:])
-            if not (isinstance(parent, ast.Subscript) and parent.value is node and _is_full_tail_slices(parent.slice, tail)):
+            if not (isinstance(parent, ast.Subscript) and parent.value is node and _is_full_tail_slices(parent.slice, tail, dim_bindings)):
                 disqualified.add(base)
 
     # Pattern 2 (direct function-param style): param[r] / param[r, 0:N, ...]
@@ -273,10 +324,12 @@ def _rank_sliced_param_names(compiled: Any, specs: list[Any], world_size: int) -
         for node in ast.walk(entry_fn):
             if isinstance(node, ast.Name) and node.id in param_to_name:
                 base = param_to_name[node.id]
-                referenced.add(base)
                 parent = parents.get(id(node))
+                if isinstance(parent, ast.Attribute) and parent.value is node and parent.attr == "shape":
+                    continue
+                referenced.add(base)
                 tail = tuple(int(d) for d in spec_by_name[base].shape[1:])
-                if not (isinstance(parent, ast.Subscript) and parent.value is node and _is_full_tail_slices(parent.slice, tail)):
+                if not (isinstance(parent, ast.Subscript) and parent.value is node and _is_full_tail_slices(parent.slice, tail, dim_bindings)):
                     disqualified.add(base)
 
     return referenced - disqualified
@@ -331,27 +384,26 @@ def _run_l2_prestaged(
 
             for r in range(warmup + rounds):
                 is_measured = r >= warmup
-                # Outside timing window: restore inout/initial_state & wipe/poison pure `out` HBM.
+                # Outside timing window: restore mutable inputs/state & wipe/poison pure `out` HBM.
                 if before_launch is not None:
                     before_launch()
                     for spec in tensor_specs:
-                        if spec.direction == "inout" or spec.name in reset_names:
+                        if spec.direction in ("in", "inout") or spec.name in reset_names:
                             host = tensors[spec.name].contiguous()
                             dt = dev_tensors[spec.name]
                             worker.copy_to(dt.data_ptr, host.data_ptr(), dt.nbytes)
 
-                if is_measured:
-                    for spec in tensor_specs:
-                        if spec.direction == "out":
-                            dt = dev_tensors[spec.name]
-                            byte_val = int(canary_map.get(spec.name, CANARY_BYTE)) & 0xFF
-                            if not _BRIDGE.device_memset(dt.data_ptr, dt.nbytes, byte_val):
-                                buf = canary_cache.get(spec.name)
-                                if buf is None:
-                                    buf = torch.empty(spec.shape, dtype=spec.dtype)
-                                    _poison_host_tensor(buf, byte_val)
-                                    canary_cache[spec.name] = buf
-                                worker.copy_to(dt.data_ptr, buf.data_ptr(), dt.nbytes)
+                for spec in tensor_specs:
+                    if spec.direction == "out" and spec.name not in reset_names:
+                        dt = dev_tensors[spec.name]
+                        byte_val = int(canary_map.get(spec.name, CANARY_BYTE)) & 0xFF
+                        if not _BRIDGE.device_memset(dt.data_ptr, dt.nbytes, byte_val):
+                            buf = canary_cache.get(spec.name)
+                            if buf is None:
+                                buf = torch.empty(spec.shape, dtype=spec.dtype)
+                                _poison_host_tensor(buf, byte_val)
+                                canary_cache[spec.name] = buf
+                            worker.copy_to(dt.data_ptr, buf.data_ptr(), dt.nbytes)
 
                 _BRIDGE.device_sync()
 
@@ -424,10 +476,13 @@ def _run_l3_prestaged(
     eff_samples: list[float] = []
     pre_staged = False
 
+    # Every PTOBench benchmark round is an independent single-step execution; retain
+    # CommDomains across rounds while resetting persistent signal/comm windows so
+    # single-step AtomicAdd/WaitGe sync signals never leak across rounds.
     with compiled.prepare(
         cfg,
         persistent=True,
-        reset_persistent_windows=reset_persistent_windows,
+        reset_persistent_windows=True,
     ) as rt:
         stacked_handles: dict[str, Any] = {}
         canary_hosts: dict[str, torch.Tensor] = {}
@@ -437,7 +492,7 @@ def _run_l3_prestaged(
                 for spec in tensor_specs:
                     if spec.name not in stackable_names:
                         continue
-                    if spec.direction == "out":
+                    if spec.direction == "out" and spec.name not in reset_names:
                         stacked_handles[spec.name] = gr._alloc_empty_stacked_tensor(rt, spec)
                     else:
                         stacked_handles[spec.name] = rt.alloc_stacked_tensor(tensors[spec.name])
@@ -459,22 +514,21 @@ def _run_l3_prestaged(
                             for rank, (shard, wid) in enumerate(zip(st.shards, st.worker_ids, strict=True)):
                                 rt.copy_to(shard.data_ptr, host[rank].data_ptr(), shard.nbytes, worker_id=wid)
 
-                if is_measured:
-                    for spec in tensor_specs:
-                        if spec.direction != "out":
-                            continue
-                        byte_val = int(canary_map.get(spec.name, CANARY_BYTE)) & 0xFF
-                        if spec.name in stacked_handles:
-                            st = stacked_handles[spec.name]
-                            buf = canary_hosts.get(spec.name)
-                            if buf is None:
-                                buf = torch.empty(spec.shape, dtype=spec.dtype)
-                                _poison_host_tensor(buf, byte_val)
-                                canary_hosts[spec.name] = buf
-                            for rank, (shard, wid) in enumerate(zip(st.shards, st.worker_ids, strict=True)):
-                                rt.copy_to(shard.data_ptr, buf[rank].data_ptr(), shard.nbytes, worker_id=wid)
-                        else:
-                            _poison_host_tensor(tensors[spec.name], byte_val)
+                for spec in tensor_specs:
+                    if spec.direction != "out" or spec.name in reset_names:
+                        continue
+                    byte_val = int(canary_map.get(spec.name, CANARY_BYTE)) & 0xFF
+                    if spec.name in stacked_handles:
+                        st = stacked_handles[spec.name]
+                        buf = canary_hosts.get(spec.name)
+                        if buf is None:
+                            buf = torch.empty(spec.shape, dtype=spec.dtype)
+                            _poison_host_tensor(buf, byte_val)
+                            canary_hosts[spec.name] = buf
+                        for rank, (shard, wid) in enumerate(zip(st.shards, st.worker_ids, strict=True)):
+                            rt.copy_to(shard.data_ptr, buf[rank].data_ptr(), shard.nbytes, worker_id=wid)
+                    else:
+                        _poison_host_tensor(tensors[spec.name], byte_val)
 
                 t0 = time.perf_counter_ns()
                 _BRIDGE.begin_round(r)
@@ -550,6 +604,11 @@ def _run_l3_resident_trusted(
     pure_out_names = gr._l3_pure_out_names(compiled)
     tensor_specs = [s for s in specs if hasattr(s, "shape")]
     resident_specs = [s for s in tensor_specs if s.is_resident]
+    resident_names = {s.name for s in resident_specs}
+    reset_names_set = set(reset_input_names or ())
+    dist_cfg = getattr(cfg, "distributed_config", None)
+    world_size = len(dist_cfg.device_ids) if dist_cfg is not None else 1
+    stackable_names = _rank_sliced_param_names(compiled, specs, world_size)
     rounds, warmup = gr._resident_loop_sizes()
     audit_targets = _audit_round_set(rounds, audit_round)
     audit_validated: list[int] = []
@@ -560,20 +619,35 @@ def _run_l3_resident_trusted(
     with compiled.prepare(
         cfg, persistent=True, reset_persistent_windows=reset_persistent_windows
     ) as rt:
+        staged_specs: list[Any] = list(resident_specs)
         resident_handles: list[tuple[str, Any, bool, int]] = []
         try:
             for s in resident_specs:
                 if s.resident == "stacked":
-                    if s.name in pure_out_names:
+                    if s.name in pure_out_names and s.name not in reset_names_set:
                         h = gr._alloc_empty_stacked_tensor(rt, s)
                     else:
                         h = rt.alloc_stacked_tensor(tensors[s.name])
                     resident_handles.append((s.name, h, True, 0))
                 else:
                     wid = int(s.resident)
-                    init = None if s.name in pure_out_names else tensors[s.name]
+                    init = None if (s.name in pure_out_names and s.name not in reset_names_set) else tensors[s.name]
                     h = rt.alloc_tensor(tuple(s.shape), s.dtype, init=init, worker_id=wid)
                     resident_handles.append((s.name, h, False, wid))
+
+            # Also pre-stage non-resident rank-sliced IO tensors in HBM so PCIe H2D/D2H
+            # stays strictly outside [ROUND_BEGIN, ROUND_END] (e.g. multi-stage prefill layers).
+            can_stack = hasattr(rt, "alloc_stacked_tensor") and hasattr(rt, "copy_stacked_from")
+            if can_stack and stackable_names:
+                for s in tensor_specs:
+                    if s.name in resident_names or s.name not in stackable_names:
+                        continue
+                    if (s.direction == "out" or s.name in pure_out_names) and s.name not in reset_names_set:
+                        h = gr._alloc_empty_stacked_tensor(rt, s)
+                    else:
+                        h = rt.alloc_stacked_tensor(tensors[s.name])
+                    staged_specs.append(s)
+                    resident_handles.append((s.name, h, True, 0))
 
             resident_map = {name: (h, is_stacked, wid) for name, h, is_stacked, wid in resident_handles}
             resident_args = {name: h for name, h, _, _ in resident_handles}
@@ -586,7 +660,7 @@ def _run_l3_resident_trusted(
 
             def _poison_outs() -> None:
                 for spec in tensor_specs:
-                    if spec.direction != "out":
+                    if spec.direction != "out" or spec.name in reset_names_set:
                         continue
                     byte_val = int(canary_map.get(spec.name, CANARY_BYTE)) & 0xFF
                     if spec.name in resident_map:
@@ -607,7 +681,10 @@ def _run_l3_resident_trusted(
             def _reset_l3_pass() -> None:
                 if before_launch is not None:
                     before_launch()
-                gr._restore_resident_inout(rt, resident_specs, resident_handles, tensors, reset_input_names)
+                gr._restore_resident_inout(
+                    rt, staged_specs, resident_handles, tensors,
+                    tuple(reset_names_set) if reset_names_set else reset_input_names,
+                )
 
             with gr.l3_pass_reset(_reset_l3_pass):
                 # Pass 1 correctness dispatch (outside measured rounds, matches warmup[0] semantics).
@@ -615,7 +692,7 @@ def _run_l3_resident_trusted(
                     _reset_l3_pass()
                 rt(*_args(None), config=cfg)
                 if golden_outputs is not None or capture_outputs:
-                    gr._readback_resident_outputs(rt, resident_specs, resident_handles, tensors)
+                    gr._readback_resident_outputs(rt, staged_specs, resident_handles, tensors)
                     if golden_outputs is not None:
                         gr._validate(tensor_specs, tensors, golden_outputs, rtol, atol, compare_fn, scalar_specs_eff)
                 correctness_outputs = (
@@ -629,8 +706,7 @@ def _run_l3_resident_trusted(
                     is_measured = r >= warmup
                     if before_launch is not None:
                         _reset_l3_pass()
-                    if is_measured:
-                        _poison_outs()
+                    _poison_outs()
                     t0 = time.perf_counter_ns()
                     _BRIDGE.begin_round(r)
                     try:
@@ -643,7 +719,7 @@ def _run_l3_resident_trusted(
                         m_idx = r - warmup
                         eff_samples.append(max(0.001, (t1 - t0) / 1000.0))
                         if m_idx in audit_targets and audit_validate is not None:
-                            gr._readback_resident_outputs(rt, resident_specs, resident_handles, tensors)
+                            gr._readback_resident_outputs(rt, staged_specs, resident_handles, tensors)
                             audit_validate(tensor_specs, tensors, scalar_specs_eff, m_idx)
                             audit_validated.append(m_idx)
 
@@ -687,8 +763,17 @@ def install_runner_hooks(
     orig_l2 = gr._run_benchmark
     orig_l3 = gr._run_benchmark_l3
     orig_res = gr._run_l3_resident
+    orig_snap = getattr(gr, "_launch_reset_snapshot", None)
     gr._orig_run_l3_resident = orig_res
     reset_set = set(reset_input_names or ())
+
+    def hook_snap(tensor_specs, tensors, *, reset_input_names=None):
+        if reset_input_names:
+            reset_set.update(reset_input_names)
+        snap = orig_snap(tensor_specs, tensors, reset_input_names=reset_input_names)
+        if snap:
+            reset_set.update(snap.keys())
+        return snap
 
     def hook_l2(compiled, specs, tensors, scalar_specs_eff, cfg, rounds, warmup, before_launch=None):
         gr._reject_stepped(
@@ -724,10 +809,11 @@ def install_runner_hooks(
         benchmark_enabled=None, before_launch=None, capture_outputs=False,
         reset_input_names=None, reset_persistent_windows=False,
     ):
+        merged_reset = tuple(sorted(reset_set | set(reset_input_names or ()))) or None
         return _run_l3_resident_trusted(
             compiled, specs, tensors, scalar_specs_eff, cfg, golden_outputs, rtol, atol, compare_fn,
             benchmark_enabled=benchmark_enabled, before_launch=before_launch,
-            capture_outputs=capture_outputs, reset_input_names=reset_input_names,
+            capture_outputs=capture_outputs, reset_input_names=merged_reset,
             reset_persistent_windows=reset_persistent_windows,
             audit_round=audit_round, audit_validate=audit_validate,
             output_canary_bytes=output_canary_bytes,
@@ -736,11 +822,15 @@ def install_runner_hooks(
     gr._run_benchmark = hook_l2
     gr._run_benchmark_l3 = hook_l3
     gr._run_l3_resident = hook_res
+    if orig_snap is not None:
+        gr._launch_reset_snapshot = hook_snap
     try:
         yield
     finally:
         gr._run_benchmark = orig_l2
         gr._run_benchmark_l3 = orig_l3
         gr._run_l3_resident = orig_res
+        if orig_snap is not None:
+            gr._launch_reset_snapshot = orig_snap
         if hasattr(gr, "_orig_run_l3_resident"):
             delattr(gr, "_orig_run_l3_resident")

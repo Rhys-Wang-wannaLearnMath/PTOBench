@@ -463,6 +463,244 @@ host_orch._pypto_distributed_entry = True
             names2 = tb._rank_sliced_param_names(_Compiled(), specs, world_size=2)
             self.assertEqual(names2, {"hidden_states", "logits"})  # weight partial slice & global_bias unsliced excluded
 
+            # Verify dynamic-dim host_orch pattern: `DYN = tensors["hidden_states__ssa_v0"].shape[1]`
+            # and `[r, 0:DYN, 0:64]` preserves both `hidden_states` (.shape read) and `logits`.
+            (orch_dir / "host_orch.py").write_text(
+                """
+def host_orch(orch, _args, config, *, tensors, callables, sub_ids, _keep, world_size, _domain_provider=None):
+    DYN = tensors["hidden_states__ssa_v0"].shape[1]
+    for r__idx_v0 in range(0, world_size, 1):
+        tensors["t1"] = tensors["hidden_states__ssa_v0"][r__idx_v0, 0:DYN, 0:64]
+        tensors["t2"] = tensors["weight__ssa_v0"][r__idx_v0, 0:DYN, 0:64]
+        tensors["t4"] = tensors["logits__ssa_v0"][r__idx_v0, 0:DYN, 0:128]
+host_orch._pypto_distributed_entry = True
+""",
+                encoding="utf-8",
+            )
+            names3 = tb._rank_sliced_param_names(_Compiled(), specs, world_size=2)
+            # DYN == 16 matches hidden_states.shape[1]==16 and logits.shape[1]==16,
+            # but NOT weight.shape[1]==64 (partial slice still rejected!).
+            self.assertEqual(names3, {"hidden_states", "logits"})
+
+    def test_l2_reset_out_preserved_warmup_wiped_and_mutating_in_restored(self):
+        # Covers three real benchmark edge cases:
+        # 1) pl.Out tensor listed in reset_input_names (compressor_ratio4_branches) must be restored, not 0x5A-poisoned.
+        # 2) Sparse zero-initialized pl.Out tensor (moe_dispatch_combine recv_expert_count) must be wiped to 0x00 on
+        #    WARMUP rounds too, not only measured rounds.
+        # 3) On mutating L2 cases (before_launch != None), an `in` tensor mutated in-place on device (decode_csa_flash)
+        #    must be restored from host tensors before each launch.
+        specs = [
+            _make_spec("in_state", (4,), torch.int32, "in"),
+            _make_spec("reset_out", (4,), torch.int32, "out"),
+            _make_spec("sparse_cnt", (4,), torch.int32, "out"),
+        ]
+        orig_in = torch.tensor([5, 6, 7, 8], dtype=torch.int32)
+        orig_reset_out = torch.tensor([100, 200, 300, 400], dtype=torch.int32)
+        tensors = {
+            "in_state": orig_in.clone(),
+            "reset_out": orig_reset_out.clone(),
+            "sparse_cnt": torch.tensor([9, 9, 9, 9], dtype=torch.int32),
+        }
+
+        def before_launch():
+            tensors["reset_out"].copy_(orig_reset_out)
+
+        class _FakeCompiled:
+            runtime_name = "tensormap_and_ringbuffer"
+            runtime_config = {}
+
+            @staticmethod
+            def run_handle(in_dt, reset_out_dt, cnt_dt, config=None):
+                # Must see restored in_state, restored reset_out (never 0x5A), and 0x00-wiped sparse_cnt even in warmup!
+                assert torch.equal(in_dt.buf, orig_in), f"in_state not restored: {in_dt.buf}"
+                assert torch.equal(reset_out_dt.buf, orig_reset_out), f"reset_out poisoned: {reset_out_dt.buf}"
+                assert torch.equal(cnt_dt.buf, torch.zeros(4, dtype=torch.int32)), f"sparse_cnt not wiped: {cnt_dt.buf}"
+                in_dt.buf.add_(99)  # Simulate undocumented in-place mutation of `in` tensor
+                reset_out_dt.buf.add_(1)
+                cnt_dt.buf.add_(2)
+
+        audit_calls = []
+
+        def audit_validate(t_specs, audit_tensors, scalar_eff, round_idx):
+            audit_calls.append(round_idx)
+            assert torch.equal(audit_tensors["reset_out"], orig_reset_out + 1)
+            assert torch.equal(audit_tensors["sparse_cnt"], torch.full((4,), 2, dtype=torch.int32))
+
+        with (
+            mock.patch("pypto.runtime.ChipWorker", _FakeChipWorker),
+            mock.patch.object(tb._BRIDGE, "begin_round"),
+            mock.patch.object(tb._BRIDGE, "end_round"),
+            mock.patch.object(tb._BRIDGE, "device_memset", return_value=False),
+            mock.patch.object(tb._BRIDGE, "device_sync"),
+        ):
+            tb._run_l2_prestaged(
+                _FakeCompiled(), specs, tensors, {}, cfg=None,
+                rounds=3, warmup=2, before_launch=before_launch,
+                reset_input_names={"reset_out"},
+                output_canary_bytes={"reset_out": 0x5A, "sparse_cnt": 0x00},
+                audit_round=0, audit_validate=audit_validate,
+            )
+        self.assertEqual(audit_calls, [0, 2])
+
+    def test_l3_prestaged_enables_reset_persistent_windows(self):
+        # L3 benchmark rounds are independent single-step runs; persistent comm windows (e.g. moe_ep_ep2/4
+        # AtomicAdd/WaitGe signals) must be reset between rounds.
+        specs = [_make_spec("x", (2, 4), torch.float32, "in"), _make_spec("y", (2, 4), torch.float32, "out")]
+        tensors = {"x": torch.ones((2, 4)), "y": torch.zeros((2, 4))}
+        seen_prepare_kwargs = {}
+
+        class _FakeRT:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                return False
+
+            def register(self, compiled):
+                return lambda *args, config=None: None
+
+        class _FakeCompiled:
+            output_dir = None
+
+            def prepare(self, cfg, **kwargs):
+                seen_prepare_kwargs.update(kwargs)
+                return _FakeRT()
+
+        with (
+            mock.patch.object(tb._BRIDGE, "begin_round"),
+            mock.patch.object(tb._BRIDGE, "end_round"),
+        ):
+            tb._run_l3_prestaged(
+                _FakeCompiled(), specs, tensors, {}, cfg=None,
+                rounds=2, warmup=1, reset_persistent_windows=False,
+            )
+        self.assertTrue(seen_prepare_kwargs.get("persistent"))
+        self.assertTrue(seen_prepare_kwargs.get("reset_persistent_windows"))
+
+    def test_l3_resident_prestages_stackable_non_resident_io(self):
+        # Non-resident rank-sliced tensors in resident L3 cases (e.g. deepseek_v4_flash_dspark.prefill_layer_*)
+        # must also be pre-staged in HBM so no PCIe H2D/D2H occurs inside [ROUND_BEGIN, ROUND_END].
+        w_spec = _make_spec("w", (2, 4), torch.float32, "in")
+        w_spec.resident = "stacked"
+        x_spec = _make_spec("x", (2, 4), torch.float32, "in")
+        st_spec = _make_spec("st", (2, 4), torch.float32, "inout")
+        y_spec = _make_spec("y", (2, 4), torch.float32, "out")
+        specs = [w_spec, x_spec, st_spec, y_spec]
+        tensors = {
+            "w": torch.full((2, 4), 2.0),
+            "x": torch.full((2, 4), 3.0),
+            "st": torch.full((2, 4), 1.0),
+            "y": torch.zeros((2, 4)),
+        }
+
+        class _FakeShard:
+            def __init__(self, buf: torch.Tensor):
+                self.buf = buf
+                self.data_ptr = buf.data_ptr()
+                self.nbytes = buf.numel() * buf.element_size()
+
+        class _FakeStacked:
+            def __init__(self, t: torch.Tensor):
+                self.tensor = t.detach().clone().contiguous()
+                self.shards = [_FakeShard(self.tensor[r]) for r in range(t.shape[0])]
+                self.worker_ids = list(range(t.shape[0]))
+
+        allocated_names = []
+        call_arg_types = []
+
+        class _FakeRT:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                return False
+
+            def alloc_stacked_tensor(self, t):
+                return _FakeStacked(t)
+
+            def copy_to(self, dst_ptr, src_ptr, nbytes, *, worker_id=0):
+                import ctypes
+                ctypes.memmove(dst_ptr, src_ptr, nbytes)
+
+            def copy_stacked_from(self, h, dst):
+                dst.copy_(h.tensor)
+
+            def free_stacked_tensor(self, h):
+                pass
+
+            def __call__(self, *args, config=None):
+                call_arg_types.append([type(a) for a in args])
+                w_h, x_h, st_h, y_h = args
+                st_h.tensor.add_(1.0)
+                y_h.tensor.copy_(w_h.tensor + x_h.tensor + st_h.tensor)
+
+        class _FakeCfg:
+            class distributed_config:
+                device_ids = [0, 1]
+
+        class _FakeCompiled:
+            output_dir = None
+
+            def prepare(self, cfg, **kwargs):
+                return _FakeRT()
+
+        orig_st = tensors["st"].clone()
+
+        def before_launch():
+            tensors["st"].copy_(orig_st)
+
+        audit_calls = []
+
+        def audit_validate(t_specs, audit_tensors, scalar_eff, round_idx):
+            audit_calls.append(round_idx)
+            assert torch.equal(audit_tensors["st"], torch.full((2, 4), 2.0))
+            assert torch.equal(audit_tensors["y"], torch.full((2, 4), 7.0))
+
+        import golden.runner as gr
+
+        with (
+            mock.patch.object(tb, "_rank_sliced_param_names", return_value={"w", "x", "st", "y"}),
+            mock.patch.object(gr, "_l3_pure_out_names", return_value={"y"}),
+            mock.patch.object(gr, "_resident_loop_sizes", return_value=(3, 1)),
+            mock.patch.object(gr, "_alloc_empty_stacked_tensor", side_effect=lambda rt, s: _FakeStacked(torch.zeros(s.shape, dtype=s.dtype))),
+            mock.patch.object(tb._BRIDGE, "begin_round"),
+            mock.patch.object(tb._BRIDGE, "end_round"),
+        ):
+            tb._run_l3_resident_trusted(
+                _FakeCompiled(), specs, tensors, {}, _FakeCfg(),
+                golden_outputs=None, rtol=0.0, atol=0.0, compare_fn={},
+                benchmark_enabled=True, before_launch=before_launch,
+                audit_round=0, audit_validate=audit_validate,
+            )
+        # All 4 tensors (resident `w` + non-resident stackable `x`, `st`, `y`) must be passed as _FakeStacked!
+        self.assertTrue(call_arg_types)
+        self.assertTrue(all(all(t is _FakeStacked for t in row) for row in call_arg_types))
+        self.assertEqual(audit_calls, [0, 2])
+
+    def test_install_runner_hooks_captures_launch_reset_snapshot_names(self):
+        # Case-local reset_input_names (e.g. prefill_cp_csa_cp2_pro SCRATCH_INPUTS) passed to golden.runner
+        # must be forwarded into _run_l3_prestaged alongside initial_state names.
+        import golden.runner as gr
+
+        captured_reset = {}
+
+        def fake_l3_prestaged(*args, reset_input_names=None, **kwargs):
+            captured_reset["names"] = set(reset_input_names or ())
+            return tb.TrustedBenchStats(warmup=1, rounds=1, effective_us=[1.0], device_us=[1.0], pre_staged=True)
+
+        x_spec = _make_spec("scratch_buf", (2,), torch.float32, "in")
+        tensors = {"scratch_buf": torch.zeros((2,))}
+        with (
+            mock.patch.dict("os.environ", {"PYPTO_BENCH_RESET_INPUTS": "each_launch"}),
+            mock.patch.object(tb, "bootstrap", return_value=True),
+            mock.patch.object(tb, "_run_l3_prestaged", side_effect=fake_l3_prestaged),
+            tb.install_runner_hooks(reset_input_names={"kv_cache"}),
+        ):
+            snap = gr._launch_reset_snapshot([x_spec], tensors, reset_input_names=("scratch_buf",))
+            self.assertIn("scratch_buf", snap)
+            gr._run_benchmark_l3(None, [x_spec], tensors, {}, None, 1, 1)
+        self.assertEqual(captured_reset.get("names"), {"kv_cache", "scratch_buf"})
+
 
 if __name__ == "__main__":
     unittest.main()
