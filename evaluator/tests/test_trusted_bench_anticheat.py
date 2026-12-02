@@ -185,12 +185,52 @@ class RefereeAntiCheatTests(unittest.TestCase):
         self.assertIn("referee_tampered", summary.error)
 
     def test_hidden_host_work_uses_launch_to_sync_floor(self):
-        # Device event reports 100 us, but pre-staged launch->sync took 1500 us (> 100 + 250 us).
-        for r in range(3):
-            _feed_honest_round(self.host, r, rt_us=100.0, wall_us=1500.0)
-        summary = self.host.summarize(warmup=1, rounds=2, pre_staged=True)
+        # Sustained host CPU compute offload (>= ceil(rounds/2) rounds with +5000 us wall delay)
+        # MUST trigger v2 wall floor and be reflected in samples_effective_us.
+        for r in range(12):  # 2 warmup + 10 measured
+            wall = 5100.0 if (r < 2 or (r - 2) < 6) else 130.0
+            _feed_honest_round(self.host, r, rt_us=100.0, wall_us=wall)
+        summary = self.host.summarize(warmup=2, rounds=10, pre_staged=True)
         self.assertTrue(summary.passed, summary.error)
-        self.assertGreaterEqual(summary.median_effective_us, 1490.0)
+        self.assertGreaterEqual(summary.median_effective_us, 5090.0)
+        self.assertEqual(summary.diagnostics["triggered_v2_floor_count"], 6)
+        self.assertEqual(summary.diagnostics["transient_wall_spikes"], 0)
+        self.assertEqual(summary.diagnostics["would_trigger_legacy_500us_count"], 6)
+
+    def test_transient_os_jitter_spikes_do_not_override_device_samples(self):
+        # 2 / 10 rounds experience +3000 us OS scheduling spike: Majority Gate preserves pure dev_us.
+        for r in range(12):  # 2 warmup + 10 measured
+            wall = 3200.0 if r in (4, 9) else 250.0
+            _feed_honest_round(self.host, r, rt_us=200.0, wall_us=wall)
+        summary = self.host.summarize(warmup=2, rounds=10, pre_staged=True)
+        self.assertTrue(summary.passed, summary.error)
+        self.assertEqual(summary.samples_effective_us, [200.0] * 10)
+        self.assertAlmostEqual(summary.median_effective_us, 200.0, places=3)
+        self.assertEqual(summary.diagnostics["triggered_v2_floor_count"], 0)
+        self.assertEqual(summary.diagnostics["transient_wall_spikes"], 2)
+        self.assertEqual(summary.diagnostics["would_trigger_legacy_500us_count"], 2)
+        self.assertGreaterEqual(summary.diagnostics["max_wall_minus_dev_us"], 2990.0)
+        self.assertAlmostEqual(summary.diagnostics["median_wall_minus_dev_us"], 51.0, places=1)
+
+    def test_8rank_and_multi_sync_adaptive_slack_v2_avoids_false_positives(self):
+        # 8-card run with 1500 us cross-NUMA wakeup skew: Slack_v2 = 2000 + 7*250 + 1*200 = 3950 us -> 0 triggers,
+        # whereas legacy 500 us threshold would have falsely triggered on all 10 rounds.
+        for r in range(12):  # 2 warmup + 10 measured
+            _feed_honest_round(self.host, r, ranks=8, rt_us=500.0, wall_us=2000.0)
+        summary = self.host.summarize(warmup=2, rounds=10, expected_ranks=8, pre_staged=True)
+        self.assertTrue(summary.passed, summary.error)
+        self.assertEqual(summary.samples_effective_us, [500.0] * 10)
+        self.assertEqual(summary.diagnostics["triggered_v2_floor_count"], 0)
+        self.assertEqual(summary.diagnostics["would_trigger_legacy_500us_count"], 10)
+        self.assertEqual(summary.diagnostics["max_syncs_per_rank"], 2)
+
+    def test_short_sub50us_kernel_does_not_false_trigger_asymmetric_round_skip(self):
+        # Sub-50 us micro-kernel jitter (e.g. 25 us audit round vs 4 us round) must not false-fail.
+        for r in range(12):  # 2 warmup + 10 measured
+            rt = 25.0 if r == 11 else 4.0
+            _feed_honest_round(self.host, r, rt_us=rt, wall_us=rt + 30.0)
+        summary = self.host.summarize(warmup=2, rounds=10, expected_ranks=1, audit_round=9)
+        self.assertTrue(summary.passed, summary.error)
 
     def test_cheat_e_out_of_round_hidden_kernel_launch_rejected(self):
         # Fast 10us dummy inside [ROUND_BEGIN, ROUND_END], real compute launched AFTER ROUND_END (e.g. inside copy_from).

@@ -319,6 +319,7 @@ def rebuild_case_timing_only(
         if mcfg.get('tuning') is not None:
             resolved_by_fixture[fx_id] = mcfg['tuning']
 
+        ref_diag = (run_row.get('referee') or {}).get('diagnostics')
         new_fixtures[fx_id] = {
             'execution_contract': new_ec,
             'raw_samples_effective_us': run_row.get('raw_samples_effective_us', samples),
@@ -330,6 +331,7 @@ def rebuild_case_timing_only(
             'timer_source': run_row.get('timer_source', 'external_cann_rts_referee_v1'),
             'legacy_strace_median_us': legacy_med,
             'legacy_strace_mean_us': legacy_mean,
+            **({'referee_diagnostics': ref_diag} if isinstance(ref_diag, dict) else {}),
         }
         ledger_fixtures[fx_id] = {
             'old_strace_median_us': legacy_med,
@@ -338,6 +340,7 @@ def rebuild_case_timing_only(
             'cv_pct': cv_pct,
             'pre_staged': mcfg.get('pre_staged'),
             'ratio_new_over_old': round(med / legacy_med, 4) if legacy_med else None,
+            **({'referee_diagnostics': ref_diag} if isinstance(ref_diag, dict) else {}),
         }
 
     tuning_id = verify_tuning.identity(case_dir, case)

@@ -716,6 +716,7 @@ def isolated_evaluate(arguments):
                 run['referee'] = {
                     'timer_source': 'external_cann_rts_referee_v1',
                     'audit_round': audit_round,
+                    'diagnostics': ref_summary.diagnostics,
                     'per_round': ref_summary.per_round_details,
                 }
         manifest = summary.get('build_manifest', [])

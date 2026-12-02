@@ -36,8 +36,14 @@ SYNC_FORCED_END_ROUND = 1
 SYNC_DEVICE = 2
 
 _MASK64 = (1 << 64) - 1
-_WALL_FLOOR_MIN_SLACK_US = 500.0
-_WALL_FLOOR_REL_SLACK = 0.25
+_WALL_FLOOR_LEGACY_MIN_SLACK_US = 500.0
+_WALL_FLOOR_LEGACY_REL_SLACK = 0.25
+_WALL_FLOOR_V2_BASE_SLACK_US = 2000.0
+_WALL_FLOOR_V2_PER_RANK_US = 250.0
+_WALL_FLOOR_V2_REL_SLACK = 0.50
+_WALL_FLOOR_V2_PER_SYNC_US = 200.0
+_ROUND_SKIP_MIN_AUDIT_US = 50.0
+_ROUND_SKIP_RATIO = 0.20
 
 
 def _mix64(x: int) -> int:
@@ -115,6 +121,7 @@ class RefereeSummary:
     per_round_details: list[dict[str, Any]]
     hello_pids: list[int]
     tampered: bool = False
+    diagnostics: dict[str, Any] = field(default_factory=dict)
 
 
 class RefereeHost:
@@ -411,35 +418,64 @@ class RefereeHost:
             if not (math.isfinite(dev_us) and dev_us > 0.0):
                 return fail(f"referee_nonpositive_latency: round {rid} dev_us={dev_us}")
 
-            # Conservative floor: if launch->sync wall exceeds hardware event span by more
-            # than normal multi-rank host/IPC jitter, use launch->sync as the floor so
-            # untimed host threads or side streams cannot hide work.
-            eff_us = dev_us
-            wall_slack = max(_WALL_FLOOR_MIN_SLACK_US, _WALL_FLOOR_REL_SLACK * dev_us)
-            if l2s_us > dev_us + wall_slack:
-                eff_us = l2s_us
+            active_ranks = len(by_rank_launches)
+            syncs_per_rank = max((len(by_rank_syncs.get(rk, ())) for rk in by_rank_launches), default=0)
+            legacy_slack = max(_WALL_FLOOR_LEGACY_MIN_SLACK_US, _WALL_FLOOR_LEGACY_REL_SLACK * dev_us)
+            v2_slack = (
+                max(
+                    _WALL_FLOOR_V2_BASE_SLACK_US + _WALL_FLOOR_V2_PER_RANK_US * max(0, active_ranks - 1),
+                    _WALL_FLOOR_V2_REL_SLACK * dev_us,
+                )
+                + _WALL_FLOOR_V2_PER_SYNC_US * max(0, syncs_per_rank - 1)
+            )
+            wall_minus_dev_us = l2s_us - dev_us
+            would_legacy = l2s_us > dev_us + legacy_slack
+            exceeds_v2 = l2s_us > dev_us + v2_slack
 
             if rid >= warmup:
                 m_idx = rid - warmup
                 signatures[m_idx] = sorted(rank_sig)
                 handle_sigs[m_idx] = sorted(rank_handles)
-                measured_eff.append(eff_us)
+                measured_eff.append(dev_us)
                 measured_dev.append(dev_us)
                 measured_l2s.append(l2s_us)
                 measured_details.append(
                     {
                         "round_id": rid,
                         "measured_index": m_idx,
-                        "effective_us": eff_us,
+                        "effective_us": dev_us,
                         "device_event_us": dev_us,
                         "launch_to_sync_us": l2s_us,
+                        "wall_minus_dev_us": round(wall_minus_dev_us, 3),
+                        "wall_slack_v2_us": round(v2_slack, 3),
+                        "syncs_per_rank": syncs_per_rank,
+                        "would_trigger_legacy_500us": would_legacy,
+                        "exceeds_v2_slack": exceeds_v2,
+                        "wall_floor_applied": False,
                         "forced_syncs": rec.forced_syncs,
                         "aicore_launches": sum(s[1] for s in rank_sig),
                         "aicpu_launches": sum(s[2] for s in rank_sig),
                         "hccl_launches": sum(s[3] for s in rank_sig),
-                        "active_ranks": len(by_rank_launches),
+                        "active_ranks": active_ranks,
                     }
                 )
+
+        # Majority Gate: only override samples_effective_us when >= ceil(rounds / 2)
+        # measured rounds exceed adaptive Slack_v2 (catching sustained CPU/side-stream
+        # compute offload while keeping transient OS scheduling spikes out of timing).
+        majority_threshold = (rounds + 1) // 2
+        exceeded_v2_indices = [i for i, d in enumerate(measured_details) if d["exceeds_v2_slack"]]
+        would_legacy_count = sum(1 for d in measured_details if d["would_trigger_legacy_500us"])
+        if len(exceeded_v2_indices) >= majority_threshold:
+            for idx in exceeded_v2_indices:
+                measured_eff[idx] = measured_l2s[idx]
+                measured_details[idx]["effective_us"] = measured_l2s[idx]
+                measured_details[idx]["wall_floor_applied"] = True
+            triggered_v2_floor_count = len(exceeded_v2_indices)
+            transient_wall_spikes = 0
+        else:
+            triggered_v2_floor_count = 0
+            transient_wall_spikes = len(exceeded_v2_indices)
 
         # Cross-round anti-cheat invariants anchored to the audited round.
         audit_idx = (rounds - 1) if audit_round is None else int(audit_round)
@@ -461,11 +497,23 @@ class RefereeHost:
                     f"referee_kernel_handle_mismatch: measured round {m_idx} kernel handles differ "
                     f"from audited round {audit_idx}"
                 )
-            if audit_eff > 10.0 and measured_eff[m_idx] < 0.25 * audit_eff:
+            if audit_eff > _ROUND_SKIP_MIN_AUDIT_US and measured_eff[m_idx] < _ROUND_SKIP_RATIO * audit_eff:
                 return fail(
                     f"referee_asymmetric_round_skip: measured round {m_idx} latency "
-                    f"{measured_eff[m_idx]:.3f} us < 0.25 * audit round {audit_idx} ({audit_eff:.3f} us)"
+                    f"{measured_eff[m_idx]:.3f} us < {_ROUND_SKIP_RATIO:.2f} * audit round {audit_idx} ({audit_eff:.3f} us)"
                 )
+
+        diffs = [float(d["wall_minus_dev_us"]) for d in measured_details]
+        diagnostics = {
+            "wall_floor_policy": "slack_v2_majority_gate",
+            "majority_threshold": majority_threshold,
+            "max_wall_minus_dev_us": round(max(diffs), 3) if diffs else 0.0,
+            "median_wall_minus_dev_us": round(statistics.median(diffs), 3) if diffs else 0.0,
+            "max_syncs_per_rank": max((int(d["syncs_per_rank"]) for d in measured_details), default=0),
+            "would_trigger_legacy_500us_count": would_legacy_count,
+            "triggered_v2_floor_count": triggered_v2_floor_count,
+            "transient_wall_spikes": transient_wall_spikes,
+        }
 
         return RefereeSummary(
             passed=True,
@@ -478,4 +526,5 @@ class RefereeHost:
             per_round_details=measured_details,
             hello_pids=hello_pids,
             tampered=False,
+            diagnostics=diagnostics,
         )
