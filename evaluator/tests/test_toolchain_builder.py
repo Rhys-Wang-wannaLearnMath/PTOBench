@@ -188,6 +188,20 @@ class ToolchainBuilderTests(unittest.TestCase):
                     os.environ['PTOBENCH_SANDBOX'] = prev
             self.assertFalse(exfil.exists(), 'Sandboxed build leaked host secret!')
 
+    def test_materialize_simpler_python_overlay_default_base_simpler_dir(self):
+        """candidate/toolchain/simpler/simpler/*.py overlay resolves base simpler dir without NameError."""
+        with tempfile.TemporaryDirectory(prefix='ptobench-tb-simpler-py-') as tmp:
+            root = Path(tmp)
+            ov = root / 'overlay'
+            target = ov / 'simpler' / '_ptobench_overlay_probe.py'
+            target.parent.mkdir(parents=True)
+            target.write_text('PROBE = 42\n', encoding='utf-8')
+            dest = root / 'dest_pkg'
+            out = toolchain_builder.materialize_simpler_python_overlay(ov, dest, base_simpler_dir=None)
+            self.assertEqual(out, dest)
+            self.assertEqual((dest / 'simpler' / '_ptobench_overlay_probe.py').read_text(encoding='utf-8'), 'PROBE = 42\n')
+            self.assertTrue((dest / 'simpler' / '__init__.py').exists())
+
 
 if __name__ == '__main__':
     unittest.main()

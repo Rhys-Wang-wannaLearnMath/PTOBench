@@ -151,7 +151,7 @@ class AllModesOptAlignmentTests(unittest.TestCase):
                     for label, text in blobs_to_check:
                         self.assertIsNone(_SECRET_RE.search(text), f'{mode_id}: secret-like token found in {label}')
                         for secret_val in secrets:
-                            self.assertNotIn(secret_val, text, f'{mode_id}: raw .env secret leaked in {label}')
+                            self.assertFalse(secret_val in text, f'{mode_id}: raw .env secret leaked in {label}')
 
                     # 3. Verify Agent sandbox filesystem_isolation.json invariants.
                     endpoints = root / 'broker-endpoints'

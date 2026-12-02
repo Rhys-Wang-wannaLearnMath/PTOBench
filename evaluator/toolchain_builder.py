@@ -259,11 +259,8 @@ def materialize_simpler_python_overlay(
     s_ov = overlay_dir / 'simpler'
     if s_ov.is_dir() and any(p.is_file() and not p.is_symlink() for p in s_ov.rglob('*')):
         if base_simpler_dir is None:
-            if (SIMPLER_SRC_SANDBOX / 'simpler').is_dir():
-                base_s = SIMPLER_SRC_SANDBOX / 'simpler'
-            else:
-                import simpler
-                base_s = Path(simpler.__file__).resolve().parent
+            import simpler
+            base_s = Path(simpler.__file__).resolve().parent
         else:
             base_s = base_simpler_dir
         fullstack_hooks._symlink_tree_with_overlay(base_s, s_ov, dest_pkg_root / 'simpler')
