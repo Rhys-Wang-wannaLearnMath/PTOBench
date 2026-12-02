@@ -78,7 +78,7 @@ class PtobenchToolchainCliTests(unittest.TestCase):
         probe = f'''
 import json, pathlib, subprocess
 p = subprocess.run(
-    ['/ptobench/pi-tools/ptobench-shell', '-c', {script!r}],
+    ['/run/ptobench/internal/pi-tools/ptobench-shell', '-c', {script!r}],
     cwd={str(ws)!r}, capture_output=True, text=True, check=False,
 )
 pathlib.Path({str(out_file)!r}).write_text(json.dumps({{
@@ -116,8 +116,15 @@ pathlib.Path({str(out_file)!r}).write_text(json.dumps({{
     def test_agent_sandbox_compile_jit_l2_lock_ir_checkout_diff_and_simpler_build(self):
         with tempfile.TemporaryDirectory(prefix='ptobench-cli-l2-') as tmp:
             root, ws, env = self._create_sandboxed_workspace(Path(tmp), 'deepseek_v4.moe_combine_pro')
+            # Create a forked sibling worker_001 to verify shared ../../pto_stack_src/ access.
+            ws1 = root / 'workspaces' / 'worker_001'
+            case_dir, sealed, case = common.resolve_case('deepseek_v4.moe_combine_pro')
+            workspace_mod.init_workspace(case_dir, sealed, case, ws1, publish=True)
             script = r'''
 set -e
+test ! -e /ptobench
+test -d ../../pto_stack_src/pypto_python
+test -d "$PTOBENCH_STACK_SRC_ROOT/pto_isa/include"
 ptobench-toolchain --help >/dev/null
 ptobench-toolchain status . >/dev/null
 ptobench-toolchain compile . > /tmp/compile.json
@@ -127,7 +134,9 @@ cat /tmp/lock.json
 ptobench-toolchain checkout pto-isa include/pto/npu/a2a3/TAdd.hpp .
 printf '\n// ptobench cli diff test\n' >> candidate/toolchain/pto_isa/include/pto/npu/a2a3/TAdd.hpp
 ptobench-toolchain diff pto-isa . > /tmp/diff.txt
+grep -q "^--- pto_stack_src/pto_isa/include/pto/npu/a2a3/TAdd.hpp" /tmp/diff.txt
 grep -q "ptobench cli diff test" /tmp/diff.txt
+(cd ../worker_001 && test -d ../../pto_stack_src/pto_isa/include && ptobench-toolchain status . >/dev/null && ptobench-toolchain checkout pto-isa include/pto/npu/a2a3/TAdd.hpp .)
 ptobench-toolchain checkout simpler src/a2a3/runtime/tensormap_and_ringbuffer/runtime/scheduler/scheduler_dispatch.cpp .
 ptobench-toolchain build simpler . > /tmp/build1.json
 printf '\n// ptobench incremental rebuild test\n' >> candidate/toolchain/simpler/src/a2a3/runtime/tensormap_and_ringbuffer/runtime/scheduler/scheduler_dispatch.cpp

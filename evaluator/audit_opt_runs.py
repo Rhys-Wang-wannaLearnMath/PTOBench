@@ -273,7 +273,7 @@ def _scan_native_transcripts(session_root: Path) -> dict[str, Any]:
                     if 'latest_ir' in cmd or 'ir_preview' in cmd:
                         stats['read_latest_ir'] = True
                     for layer in TOOLCHAIN_LAYERS:
-                        if f'/ptobench/toolchain_src/{layer}' in cmd:
+                        if f'pto_stack_src/{layer}' in cmd or f'/ptobench/toolchain_src/{layer}' in cmd:
                             src_layers.add(layer)
                 elif tool_name in ('read', 'grep', 'find', 'ls'):
                     blob = json.dumps(args)
@@ -282,7 +282,7 @@ def _scan_native_transcripts(session_root: Path) -> dict[str, Any]:
                     if 'latest_ir' in blob or 'ir_preview' in blob:
                         stats['read_latest_ir'] = True
                     for layer in TOOLCHAIN_LAYERS:
-                        if f'/ptobench/toolchain_src/{layer}' in blob:
+                        if f'pto_stack_src/{layer}' in blob or f'/ptobench/toolchain_src/{layer}' in blob:
                             src_layers.add(layer)
 
     stats['ptobench_toolchain_subcommands'] = dict(sorted(subcmd_counts.items()))
@@ -596,7 +596,7 @@ def render_markdown(report: dict[str, Any]) -> str:
             f"- **Winning `tuning.json` Non-Default Config**: `{json.dumps(win.get('tuning_non_default', {}), sort_keys=True)}`",
             f"- **IR Inspection & `.pto`/`.cpp` Override**: read `latest_ir`/`ir_preview`=`{cli.get('read_latest_ir', False)}`, explored IR-override actions=`{exp.get('ir_override_actions', 0)}` (pto=`{exp.get('ir_edited_pto', [])}`, cpp=`{exp.get('ir_edited_cpp', [])}`); winning `ir_override_enabled`=`{win.get('ir_override_enabled', False)}` (pto=`{win.get('ir_edited_pto', [])}`, cpp=`{win.get('ir_edited_cpp', [])}`)",
             f"- **Toolchain Source Overlays (`candidate/toolchain/`)**: explored=`{exp.get('toolchain_overlays', {})}`, winning=`{win.get('toolchain_overlays', {})}`, live_workspace=`{exp.get('live_workspace_toolchain_overlays', {})}`",
-            f"- **0-Budget Local Tooling & Source Reads**: read `TOOLCHAIN_GUIDE.md`=`{cli.get('read_toolchain_guide', False)}`, read `/ptobench/toolchain_src/` layers=`{cli.get('read_toolchain_src_layers', [])}`, `ptobench-toolchain` calls=`{cli.get('ptobench_toolchain_total', 0)}` (`{cli.get('ptobench_toolchain_subcommands', {})}`), direct `ptoas`=`{cli.get('direct_ptoas_calls', 0)}`, direct `ccec`=`{cli.get('direct_ccec_calls', 0)}`, total Pi tool calls=`{cli.get('total_tool_calls', 0)}`",
+            f"- **0-Budget Local Tooling & Source Reads**: read `TOOLCHAIN_GUIDE.md`=`{cli.get('read_toolchain_guide', False)}`, read `pto_stack_src/` layers=`{cli.get('read_toolchain_src_layers', [])}`, `ptobench-toolchain` calls=`{cli.get('ptobench_toolchain_total', 0)}` (`{cli.get('ptobench_toolchain_subcommands', {})}`), direct `ptoas`=`{cli.get('direct_ptoas_calls', 0)}`, direct `ccec`=`{cli.get('direct_ccec_calls', 0)}`, total Pi tool calls=`{cli.get('total_tool_calls', 0)}`",
             '',
         ])
 

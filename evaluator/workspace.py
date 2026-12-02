@@ -162,7 +162,7 @@ def _toolchain_guide(case: dict) -> str:
     """Concise full-stack interface & workflow reference (<= 160 lines)."""
     return f"""# Full-Stack Toolchain Guide (`{case['case_id']}`)
 
-All layers of the Ascend NPU software stack are open to optimization inside this workspace while preserving exact public I/O shapes, dtypes, and numerical correctness. Clean read-only upstream sources are mounted at `/ptobench/toolchain_src/` (`pypto_python`, `pypto_cpp`, `pto_isa`, `simpler`), and CPU compilers (`ptoas`, `ccec`, `g++`, `cmake`, `aarch64-target-linux-gnu-g++`) are on `PATH` for 0-budget offline checks.
+All layers of the Ascend NPU software stack are open to optimization inside this workspace while preserving exact public I/O shapes, dtypes, and numerical correctness. Clean read-only upstream sources are mounted at `../../pto_stack_src/` (also exported as `$PTOBENCH_STACK_SRC_ROOT`: `pypto_python`, `pypto_cpp`, `pto_isa`, `simpler`), and CPU compilers (`ptoas`, `ccec`, `g++`, `cmake`, `aarch64-target-linux-gnu-g++`) are on `PATH` for 0-budget offline checks.
 
 ## 1. Optimization Decision Matrix
 
@@ -237,7 +237,7 @@ Keep `candidate/toolchain/` sparse (only files you modify; unmodified files are 
 
 ```bash
 # Inspect clean upstream sources (read-only)
-ls /ptobench/toolchain_src/
+ls ../../pto_stack_src/   # or: ls "$PTOBENCH_STACK_SRC_ROOT"
 
 # Copy a file into candidate/toolchain/<layer>/ for editing
 # Layers: pypto_python | pypto_cpp (pypto-core) | pto_isa (pto-isa) | simpler

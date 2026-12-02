@@ -26,8 +26,8 @@ import sys
 import time
 from typing import Any
 
-# Bootstrap helper import path when running mounted at /ptobench/ptobench-toolchain or from evaluator/.
-for _helper_dir in ('/ptobench/toolchain_eval', '/ptobench/toolchain_golden', str(Path(__file__).resolve().parent)):
+# Bootstrap helper import path when running mounted at /usr/local/bin/ptobench-toolchain or from evaluator/.
+for _helper_dir in ('/usr/local/lib/ptobench/toolchain_eval', '/usr/local/lib/ptobench', str(Path(__file__).resolve().parent)):
     if Path(_helper_dir).is_dir() and _helper_dir not in sys.path:
         sys.path.insert(0, _helper_dir)
 
@@ -36,8 +36,6 @@ import ir_override
 import toolchain_builder
 import tuning as tuning_mod
 
-
-SANDBOX_SRC_ROOT = Path('/ptobench/toolchain_src')
 
 LAYER_ALIASES = {
     'pypto_python': 'pypto_python',
@@ -103,10 +101,25 @@ def _toolchain_build_dir(ws: Path) -> Path:
         return fallback
 
 
-def _source_root_for_layer(layer: str) -> Path:
-    sandbox_dir = SANDBOX_SRC_ROOT / layer
-    if sandbox_dir.is_dir():
-        return sandbox_dir
+def _sandbox_stack_src_root(ws: Path | None = None) -> Path | None:
+    env_root = os.environ.get('PTOBENCH_STACK_SRC_ROOT')
+    if env_root:
+        candidate = Path(env_root)
+        if candidate.is_dir():
+            return candidate
+    if ws is not None:
+        sibling = ws.parent.parent / 'pto_stack_src'
+        if sibling.is_dir():
+            return sibling
+    return None
+
+
+def _source_root_for_layer(layer: str, ws: Path | None = None) -> Path:
+    stack_root = _sandbox_stack_src_root(ws)
+    if stack_root is not None:
+        sandbox_dir = stack_root / layer
+        if sandbox_dir.is_dir():
+            return sandbox_dir
     if layer == 'pypto_python':
         import pypto
         return Path(pypto.__file__).resolve().parent
@@ -129,9 +142,9 @@ def _validate_safe_rel_path(rel_str: str) -> Path:
     return p
 
 
-def _resolve_source_entry(layer: str, rel: Path) -> tuple[Path, Path]:
+def _resolve_source_entry(layer: str, rel: Path, ws: Path | None = None) -> tuple[Path, Path]:
     """Resolve (base_root, source_path) safely within the clean layer root."""
-    base = _source_root_for_layer(layer)
+    base = _source_root_for_layer(layer, ws=ws)
     # On host (outside sandbox), simpler python packages live outside _assets.
     if layer == 'simpler' and not (base / rel).exists():
         if rel.parts[0] == 'simpler_setup':
@@ -172,6 +185,9 @@ def _resolve_source_entry(layer: str, rel: Path) -> tuple[Path, Path]:
 
 def cmd_status(args: argparse.Namespace) -> int:
     ws = _resolve_workspace(args.workspace)
+    stack_root = _sandbox_stack_src_root(ws)
+    if stack_root is not None:
+        os.environ.setdefault('PTOBENCH_STACK_SRC_ROOT', str(stack_root))
     overlays = fullstack_hooks.inspect_toolchain_overlays(ws)
     ir_root = ws / 'candidate' / 'ir_override'
     ir_manifest_path = ir_root / 'ir_manifest.json'
@@ -216,7 +232,7 @@ def cmd_checkout(args: argparse.Namespace) -> int:
     layer = _canonical_layer(args.layer)
     rel = _validate_safe_rel_path(args.rel_path)
     ws = _resolve_workspace(args.workspace)
-    _, src = _resolve_source_entry(layer, rel)
+    _, src = _resolve_source_entry(layer, rel, ws=ws)
 
     dst_root = ws / 'candidate' / 'toolchain' / layer
     dst = dst_root / rel
@@ -257,6 +273,9 @@ def cmd_checkout(args: argparse.Namespace) -> int:
 
 def cmd_diff(args: argparse.Namespace) -> int:
     ws = _resolve_workspace(args.workspace)
+    stack_root = _sandbox_stack_src_root(ws)
+    if stack_root is not None:
+        os.environ.setdefault('PTOBENCH_STACK_SRC_ROOT', str(stack_root))
     overlays = fullstack_hooks.inspect_toolchain_overlays(ws)
     layers = [_canonical_layer(args.layer)] if args.layer else list(overlays.keys())
     if not layers:
@@ -274,9 +293,9 @@ def cmd_diff(args: argparse.Namespace) -> int:
             cur_file = layer_dir / rel
             cur_lines = cur_file.read_text(encoding='utf-8', errors='replace').splitlines(keepends=True)
             try:
-                _, orig_file = _resolve_source_entry(layer, rel)
+                _, orig_file = _resolve_source_entry(layer, rel, ws=ws)
                 orig_lines = orig_file.read_text(encoding='utf-8', errors='replace').splitlines(keepends=True)
-                orig_label = f'upstream/{layer}/{rel_str}'
+                orig_label = f'pto_stack_src/{layer}/{rel_str}'
             except (FileNotFoundError, ValueError):
                 orig_lines = []
                 orig_label = '/dev/null'
@@ -425,6 +444,9 @@ def _maybe_reexec_with_pypto_overlay(ws: Path, build_root: Path, overlays: dict[
 def cmd_compile(args: argparse.Namespace) -> int:
     t0 = time.monotonic()
     ws = _resolve_workspace(args.workspace)
+    stack_root = _sandbox_stack_src_root(ws)
+    if stack_root is not None:
+        os.environ.setdefault('PTOBENCH_STACK_SRC_ROOT', str(stack_root))
     ctx_dir = ws / '.benchmark_context'
     case_path = ctx_dir / 'case.json'
     config_path = ctx_dir / 'config.py'
@@ -602,6 +624,9 @@ def cmd_build(args: argparse.Namespace) -> int:
     if layer not in ('simpler', 'pypto_cpp'):
         raise ValueError(f'build only supports simpler or pypto-core (pypto_cpp); got {args.layer!r}')
     ws = _resolve_workspace(args.workspace)
+    stack_root = _sandbox_stack_src_root(ws)
+    if stack_root is not None:
+        os.environ.setdefault('PTOBENCH_STACK_SRC_ROOT', str(stack_root))
     overlays = fullstack_hooks.inspect_toolchain_overlays(ws)
     if layer not in overlays:
         raise FileNotFoundError(

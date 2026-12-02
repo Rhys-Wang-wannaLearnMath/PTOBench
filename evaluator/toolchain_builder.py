@@ -29,18 +29,31 @@ import fullstack_hooks
 
 
 PYPTO_SRC_HOST_DEFAULT = Path('/data1/home/ziruiwang/pypto-official-747e1e4b')
-PYPTO_SRC_SANDBOX = Path('/ptobench/toolchain_src/pypto_cpp')
-PYPTO_BUILD_SANDBOX = Path('/ptobench/toolchain_src/pypto_build')
-SIMPLER_SRC_SANDBOX = Path('/ptobench/toolchain_src/simpler')
-PTO_ISA_SRC_SANDBOX = Path('/ptobench/toolchain_src/pto_isa')
 
 _INCLUDE_RE = re.compile(r'^\s*#\s*include\s*[<"]([^>"]+)[>"]', re.MULTILINE)
 
 
+def _sandbox_stack_src_root(ws: Path | None = None) -> Path | None:
+    env_root = os.environ.get('PTOBENCH_STACK_SRC_ROOT')
+    if env_root:
+        candidate = Path(env_root)
+        if candidate.is_dir():
+            return candidate
+    if ws is not None:
+        sibling = ws.parent.parent / 'pto_stack_src'
+        if sibling.is_dir():
+            return sibling
+    build_fallback = Path('/ptobench/pto_stack_src')
+    if build_fallback.is_dir():
+        return build_fallback
+    return None
+
+
 def default_pypto_roots() -> tuple[Path, Path]:
     """Resolve clean read-only pypto C++ source and prebuilt object roots."""
-    if PYPTO_SRC_SANDBOX.is_dir() and PYPTO_BUILD_SANDBOX.is_dir():
-        return PYPTO_SRC_SANDBOX, PYPTO_BUILD_SANDBOX
+    stack_root = _sandbox_stack_src_root()
+    if stack_root is not None and (stack_root / 'pypto_cpp').is_dir() and (stack_root / 'pypto_build').is_dir():
+        return stack_root / 'pypto_cpp', stack_root / 'pypto_build'
     src_root = Path(os.environ.get('PTOBENCH_PYPTO_SRC_ROOT', str(PYPTO_SRC_HOST_DEFAULT)))
     build_root = Path(os.environ.get('PTOBENCH_PYPTO_BUILD_ROOT', str(src_root / 'build')))
     return src_root, build_root
@@ -48,8 +61,9 @@ def default_pypto_roots() -> tuple[Path, Path]:
 
 def default_simpler_assets_root() -> Path:
     """Resolve clean read-only simpler _assets root (containing src/, cmake/, pto_isa.pin)."""
-    if (SIMPLER_SRC_SANDBOX / 'src').is_dir():
-        return SIMPLER_SRC_SANDBOX
+    stack_root = _sandbox_stack_src_root()
+    if stack_root is not None and (stack_root / 'simpler' / 'src').is_dir():
+        return stack_root / 'simpler'
     import simpler_setup
     pkg_assets = (Path(simpler_setup.__file__).resolve().parent / '_assets').resolve()
     if (pkg_assets / 'src').is_dir():
@@ -59,15 +73,17 @@ def default_simpler_assets_root() -> Path:
 
 
 def default_simpler_python_root() -> Path:
-    if (SIMPLER_SRC_SANDBOX / 'simpler_setup').is_dir():
-        return SIMPLER_SRC_SANDBOX / 'simpler_setup'
+    stack_root = _sandbox_stack_src_root()
+    if stack_root is not None and (stack_root / 'simpler' / 'simpler_setup').is_dir():
+        return stack_root / 'simpler' / 'simpler_setup'
     import simpler_setup
     return Path(simpler_setup.__file__).resolve().parent
 
 
 def default_pto_isa_root() -> Path:
-    if (PTO_ISA_SRC_SANDBOX / 'include').is_dir():
-        return PTO_ISA_SRC_SANDBOX
+    stack_root = _sandbox_stack_src_root()
+    if stack_root is not None and (stack_root / 'pto_isa' / 'include').is_dir():
+        return stack_root / 'pto_isa'
     from pypto.runtime.pto_isa import ensure_pto_isa_root
     return Path(ensure_pto_isa_root()).resolve()
 
@@ -735,7 +751,7 @@ def _should_use_build_sandbox() -> bool:
     """Return True when building untrusted candidate C++ code from the Trusted Host."""
     if os.environ.get('PTOBENCH_BUILD_SANDBOX') == '1':
         return False
-    if Path('/ptobench/toolchain_src').is_dir():
+    if _sandbox_stack_src_root() is not None:
         # Already inside an isolated Bubblewrap sandbox (e.g. Agent ptobench-toolchain).
         return False
     import isolation
