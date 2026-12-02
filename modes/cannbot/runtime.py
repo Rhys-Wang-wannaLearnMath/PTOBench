@@ -239,7 +239,7 @@ def run_dispatch(config, role, task, *, parent, tool_call_id, forward=False, can
                 user_prompt_path.unlink(missing_ok=True)
                 user_prompt_path = None
                 raise
-            argv[argv.index(prompt)] = '@/ptobench/pi-tools/' + user_prompt_path.name
+            argv[argv.index(prompt)] = f'@{isolation.PI_TOOLS_MOUNT}/' + user_prompt_path.name
             system_prompt_path = pi_tools / f'{directory.name}-system.md'
             descriptor = os.open(system_prompt_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL |
                                  os.O_NOFOLLOW | os.O_CLOEXEC, 0o440)

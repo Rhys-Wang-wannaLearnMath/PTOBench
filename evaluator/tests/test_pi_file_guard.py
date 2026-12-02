@@ -109,7 +109,7 @@ const privateFile = pathModule.join(process.env.PI_CODING_AGENT_DIR, 'settings.j
 const toolsFile = pathModule.join(process.env.PTOBENCH_PI_TOOLS_DIR, 'cannbot-extension.ts');
 const sessionFile = pathModule.join(process.env.PTOBENCH_AGENT_SESSION_DIR, 'session.jsonl');
 for (const toolName of ['read', 'write', 'edit', 'grep', 'find', 'ls']) {
-    for (const path of [privateFile, toolsFile, sessionFile]) {
+    for (const path of [privateFile, toolsFile, sessionFile, '/run/ptobench', '/run/ptobench/cli.sock', '/run/ptobench/internal/network/api.sock']) {
         const blocked = await guard({ toolName, input: { path } }, context);
         assert.equal(blocked?.block, true, `${toolName}: ${path}`);
         assert.match(blocked.reason, /private Pi runtime/);

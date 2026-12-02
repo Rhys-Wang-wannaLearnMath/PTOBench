@@ -128,7 +128,13 @@ class AgentMountManifestTests(unittest.TestCase):
                                  or '/public' in item['destination'] for item in mounts))
             self.assertFalse(manifest['symlinks'])
 
-            cli = [item for item in mounts if item['destination'] == '/ptobench/ptobench']
+            self.assertFalse(any(item['destination'] == '/ptobench'
+                                 or item['destination'].startswith('/ptobench/')
+                                 for item in mounts),
+                             [item['destination'] for item in mounts
+                              if item['destination'].startswith('/ptobench')])
+
+            cli = [item for item in mounts if item['destination'] == '/usr/local/bin/ptobench']
             self.assertEqual(len(cli), 1)
             self.assertEqual(cli[0]['access'], 'ro')
             self.assertEqual(Path(cli[0]['source']).name, 'sandbox_client.py')
@@ -136,45 +142,58 @@ class AgentMountManifestTests(unittest.TestCase):
             self.assertNotEqual(cli[0]['source'], str(common.BENCHMARK_ROOT / 'evaluator/agent_cli.py'))
             self.assertEqual(Path(cli[0]['source']).read_bytes(),
                              (common.BENCHMARK_ROOT / 'evaluator/sandbox_client.py').read_bytes())
+            self.assertTrue(any(item['destination'] == '/usr/local/bin/ptobench-toolchain'
+                                and item['access'] == 'ro' for item in mounts))
+            self.assertTrue(any(item['destination'] == '/usr/local/lib/ptobench/toolchain_eval'
+                                and item['access'] == 'ro' for item in mounts))
+            self.assertTrue(any(item['destination'] == '/usr/local/lib/ptobench/golden'
+                                and item['access'] == 'ro' for item in mounts))
+            stack_src_root = str((root / 'pto_stack_src').absolute())
+            self.assertTrue(any(item['destination'] == f'{stack_src_root}/pypto_python'
+                                and item['access'] == 'ro' for item in mounts))
 
             config_mount = [item for item in mounts
-                            if item['destination'] == '/ptobench/pi-config']
+                            if item['destination'] == '/run/ptobench/internal/pi-config']
             self.assertEqual(config_mount, [{'source': 'tmpfs',
-                                             'destination': '/ptobench/pi-config',
+                                             'destination': '/run/ptobench/internal/pi-config',
                                              'access': 'tmpfs'}])
             for name in ('settings.json', 'auth.json'):
-                self.assertTrue(any(item['destination'] == f'/ptobench/pi-config/{name}'
+                self.assertTrue(any(item['destination'] == f'/run/ptobench/internal/pi-config/{name}'
                                     and item['access'] == 'ro' for item in mounts))
-            self.assertTrue(any(item['destination'] == '/ptobench/pi-tools'
+            self.assertTrue(any(item['destination'] == '/run/ptobench/internal/pi-tools'
                                 and item['access'] == 'ro' for item in mounts))
             self.assertTrue(any(item['source'] == str(native.resolve())
+                                and item['destination'] == '/run/ptobench/internal/agent-sessions'
                                 and item['access'] == 'rw' for item in mounts))
-            self.assertIn('/ptobench/pi-tools/cannbot-extension.ts', command)
-            self.assertIn('/ptobench/cannbot.sock', command)
+            self.assertIn('/run/ptobench/internal/pi-tools/cannbot-extension.ts', command)
+            self.assertIn('/run/ptobench/cannbot.sock', command)
             agent_argv = command[max(index for index, value in enumerate(command)
                                      if value == '--') + 1:]
             extensions = [agent_argv[index + 1] for index, value in enumerate(agent_argv[:-1])
                           if value == '--extension']
-            self.assertEqual(extensions, ['/ptobench/pi-tools/cannbot-extension.ts',
-                                          '/ptobench/pi-tools/ptobench-file-guard.mjs'])
+            self.assertEqual(extensions, ['/run/ptobench/internal/pi-tools/cannbot-extension.ts',
+                                          '/run/ptobench/internal/pi-tools/ptobench-file-guard.mjs'])
             sandbox_environment = {
                 command[index + 1]: command[index + 2]
                 for index, value in enumerate(command[:-2]) if value == '--setenv'
             }
-            self.assertEqual(sandbox_environment['PI_CODING_AGENT_DIR'], '/ptobench/pi-config')
-            self.assertEqual(sandbox_environment['PTOBENCH_PI_TOOLS_DIR'], '/ptobench/pi-tools')
+            self.assertEqual(sandbox_environment['PI_CODING_AGENT_DIR'], '/run/ptobench/internal/pi-config')
+            self.assertEqual(sandbox_environment['PTOBENCH_PI_TOOLS_DIR'], '/run/ptobench/internal/pi-tools')
             self.assertEqual(sandbox_environment['PTOBENCH_AGENT_SESSION_DIR'],
-                             '/ptobench/agent-sessions')
+                             '/run/ptobench/internal/agent-sessions')
+            self.assertEqual(sandbox_environment['PTOBENCH_INTERNAL_DIR'],
+                             '/run/ptobench/internal')
+            self.assertEqual(sandbox_environment['PTOBENCH_STACK_SRC_ROOT'], stack_src_root)
             self.assertEqual(sandbox_environment['PTOBENCH_CANNBOT_SOCKET'],
-                             '/ptobench/cannbot.sock')
+                             '/run/ptobench/cannbot.sock')
             self.assertNotIn('PTOBENCH_PI_TOOL_SOCKET', sandbox_environment)
-            self.assertFalse(any(item['destination'] == '/ptobench/pi-tool.sock'
+            self.assertFalse(any(item['destination'] == '/run/ptobench/pi-tool.sock'
                                  for item in mounts))
             pi_tools = next(Path(item['source']) for item in mounts
-                            if item['destination'] == '/ptobench/pi-tools')
+                            if item['destination'] == '/run/ptobench/internal/pi-tools')
             shell_config = json.loads((pi_tools / 'shell.json').read_text())
             self.assertEqual(shell_config['workspace_root'], str(workspaces.resolve()))
-            self.assertEqual(sandbox_environment['PATH'].split(os.pathsep)[0], '/ptobench')
+            self.assertEqual(sandbox_environment['PATH'].split(os.pathsep)[0], '/usr/local/bin')
             self.assertNotIn(str(common.BENCHMARK_ROOT), sandbox_environment['PATH'])
 
             forbidden = (str(common.BENCHMARK_ROOT), str(common.BENCHMARK_ROOT / 'ptobench'),
@@ -223,12 +242,12 @@ class AgentMountManifestTests(unittest.TestCase):
             manifest = json.loads((root / 'filesystem_isolation.json').read_text())
             mounts = manifest['mounts']
             tool_mounts = [item for item in mounts
-                           if item['destination'] == '/ptobench/pi-tool.sock']
+                           if item['destination'] == '/run/ptobench/pi-tool.sock']
             self.assertEqual(tool_mounts, [{'source': str(tool_socket.resolve()),
-                                            'destination': '/ptobench/pi-tool.sock',
+                                            'destination': '/run/ptobench/pi-tool.sock',
                                             'access': 'ro'}])
             self.assertTrue(any(item['source'] == str(cann_socket.resolve())
-                                and item['destination'] == '/ptobench/cannbot.sock'
+                                and item['destination'] == '/run/ptobench/cannbot.sock'
                                 for item in mounts))
 
             agent_argv = command[max(index for index, value in enumerate(command)
@@ -237,11 +256,11 @@ class AgentMountManifestTests(unittest.TestCase):
             self.assertNotIn(str(tool_socket), agent_argv)
             extensions = [agent_argv[index + 1] for index, value in enumerate(agent_argv[:-1])
                           if value == '--extension']
-            self.assertIn('/ptobench/pi-tools/ptobench-file-guard.mjs', extensions)
-            self.assertIn('/ptobench/pi-config/unlimited-output.ts', extensions)
-            self.assertIn('/ptobench/pi-tools/cannbot-extension.ts', extensions)
-            self.assertIn('/ptobench/pi-tools/broker-tool.mjs', extensions)
-            self.assertEqual(extensions.count('/ptobench/pi-tools/broker-tool.mjs'), 1)
+            self.assertIn('/run/ptobench/internal/pi-tools/ptobench-file-guard.mjs', extensions)
+            self.assertIn('/run/ptobench/internal/pi-config/unlimited-output.ts', extensions)
+            self.assertIn('/run/ptobench/internal/pi-tools/cannbot-extension.ts', extensions)
+            self.assertIn('/run/ptobench/internal/pi-tools/broker-tool.mjs', extensions)
+            self.assertEqual(extensions.count('/run/ptobench/internal/pi-tools/broker-tool.mjs'), 1)
 
             with patch.object(agent_launch, 'prepare',
                               side_effect=lambda command, cwd, request_directory:
@@ -261,7 +280,7 @@ class AgentMountManifestTests(unittest.TestCase):
                 agent_argv_without_extension[index + 1]
                 for index, value in enumerate(agent_argv_without_extension[:-1])
                 if value == '--extension']
-            self.assertEqual(extensions_without_extension.count('/ptobench/pi-tools/broker-tool.mjs'),
+            self.assertEqual(extensions_without_extension.count('/run/ptobench/internal/pi-tools/broker-tool.mjs'),
                              1, agent_argv_without_extension)
 
             sandbox_environment = {
@@ -269,9 +288,9 @@ class AgentMountManifestTests(unittest.TestCase):
                 for index, value in enumerate(command[:-2]) if value == '--setenv'
             }
             self.assertEqual(sandbox_environment['PTOBENCH_PI_TOOL_SOCKET'],
-                             '/ptobench/pi-tool.sock')
+                             '/run/ptobench/pi-tool.sock')
             self.assertEqual(sandbox_environment['PTOBENCH_CANNBOT_SOCKET'],
-                             '/ptobench/cannbot.sock')
+                             '/run/ptobench/cannbot.sock')
             self.assertNotIn(str(tool_socket), sandbox_environment.values())
 
     def test_pi_tool_arguments_reject_invalid_pairing_and_scope(self):
@@ -491,20 +510,21 @@ assert path.read_text() == "isolated tmpfs content"
             pi_manifest = json.loads((root / 'filesystem_isolation.json').read_text())
             mounts = pi_manifest['mounts']
             self.assertTrue(any(item['source'] == str(Path(node).resolve())
-                                and item['destination'] == '/ptobench/runtime/node'
+                                and item['destination'] == '/run/ptobench/internal/runtime/node'
                                 and item['access'] == 'ro'
                                 for item in mounts))
             self.assertTrue(any(item['source'] == str(Path(pi).resolve().parent)
-                                and item['destination'] == '/ptobench/runtime/pi'
+                                and item['destination'] == '/run/ptobench/internal/runtime/pi'
                                 and item['access'] == 'ro'
                                 for item in mounts))
             pi_package = Path(pi).resolve().parents[2]
             self.assertTrue(any(item['source'] == str((pi_package / 'node_modules/jiti').resolve())
-                                and item['destination'] == '/ptobench/runtime/node_modules/jiti'
+                                and item['destination'] == '/run/ptobench/internal/runtime/node_modules/jiti'
                                 and item['access'] == 'ro'
                                 for item in mounts))
-            self.assertTrue(any(item['destination'] == '/ptobench/ptobench'
+            self.assertTrue(any(item['destination'] == '/usr/local/bin/ptobench'
                                 and item['access'] == 'ro' for item in mounts))
+            self.assertFalse(any(item['destination'].startswith('/ptobench') for item in mounts))
             self.assertEqual(agent_launch.run_process(
                 pi_command, cwd=workspace, environment=pi_environment), 0)
 
@@ -540,8 +560,11 @@ import pypto
 module = pathlib.Path(pypto.__file__).resolve()
 assert module.is_file() and module.read_bytes()
 assert not os.access(module, os.W_OK)
-transport = pathlib.Path('/ptobench/ptobench')
+assert not pathlib.Path('/ptobench').exists(), '/ptobench must not exist in Agent sandbox'
+transport = pathlib.Path('/usr/local/bin/ptobench')
 assert transport.is_file() and os.access(transport, os.R_OK | os.X_OK)
+assert pathlib.Path('/usr/local/bin/ptobench-toolchain').is_file()
+assert (pathlib.Path(os.environ['PTOBENCH_STACK_SRC_ROOT']) / 'pypto_python/__init__.py').is_file()
 result = subprocess.run([str(transport), '--help'], capture_output=True, text=True)
 assert result.returncode == 0 and result.stdout == 'agent runtime transport ok\\n', (result.stdout, result.stderr)
 for path in ('/dev/davinci0', '/dev/davinci_manager', '/dev/devmm_svm', '/dev/hisi_hdc'):
@@ -578,14 +601,14 @@ for path in ('/dev/davinci0', '/dev/davinci_manager', '/dev/devmm_svm', '/dev/hi
         upstream_headers = []
         upstream_requests = []
         calls = [
-            ('read', {'path': '/ptobench/pi-config/settings.json'}),
-            ('write', {'path': '/ptobench/agent-sessions/PI_PRIVATE_WRITE_CANARY',
+            ('read', {'path': '/run/ptobench/internal/pi-config/settings.json'}),
+            ('write', {'path': '/run/ptobench/internal/agent-sessions/PI_PRIVATE_WRITE_CANARY',
                        'content': 'must not be written'}),
-            ('edit', {'path': '/ptobench/pi-tools/cannbot-extension.ts',
+            ('edit', {'path': '/run/ptobench/internal/pi-tools/cannbot-extension.ts',
                       'edits': [{'oldText': 'export default', 'newText': 'export const'}]}),
-            ('grep', {'path': '/ptobench/pi-config', 'pattern': 'apiKey'}),
-            ('find', {'path': '/ptobench/pi-tools', 'pattern': '**/*'}),
-            ('ls', {'path': '/ptobench/agent-sessions'}),
+            ('grep', {'path': '/run/ptobench/internal/pi-config', 'pattern': 'apiKey'}),
+            ('find', {'path': '/run/ptobench/internal/pi-tools', 'pattern': '**/*'}),
+            ('ls', {'path': '/run/ptobench'}),
         ]
         tool_calls = [{'index': index, 'id': f'call-private-{index}', 'type': 'function',
                        'function': {'name': name, 'arguments': json.dumps(arguments)}}
@@ -807,9 +830,17 @@ for path in ('/dev/davinci0', '/dev/davinci_manager', '/dev/devmm_svm', '/dev/hi
             workspace.mkdir(parents=True)
             argv = pi_shell_wrapper.sandbox_argv(
                 ['-c', 'true'], cwd=workspace,
-                environment={'PTOBENCH_RPC_SOCKET': '/ptobench/cli.sock',
+                environment={'PTOBENCH_RPC_SOCKET': '/run/ptobench/cli.sock',
+                             'PTOBENCH_STACK_SRC_ROOT': str(Path(temporary) / 'session/pto_stack_src'),
                              'PTOBENCH_AGENT_DISPATCH_ID': 'dispatch-id',
-                             'PTOBENCH_AGENT_PARENT_TOOL_CALL_ID': 'tool-call-id'},
+                             'PTOBENCH_AGENT_PARENT_TOOL_CALL_ID': 'tool-call-id',
+                             'HTTP_PROXY': 'http://127.0.0.1:18081',
+                             'HTTPS_PROXY': 'http://127.0.0.1:18081',
+                             'http_proxy': 'http://127.0.0.1:18081',
+                             'https_proxy': 'http://127.0.0.1:18081',
+                             'NO_PROXY': 'localhost',
+                             'no_proxy': 'localhost',
+                             'NODE_OPTIONS': '--max-old-space-size=4096'},
                 config={'bwrap': isolation.executable(), 'workspace_root': str(workspaces)})
 
             workspace_index = argv.index('--bind')
@@ -817,13 +848,16 @@ for path in ('/dev/davinci0', '/dev/davinci_manager', '/dev/devmm_svm', '/dev/hi
                              [str(workspaces), str(workspaces)])
             hidden = {argv[index + 1] for index, option in enumerate(argv[:-1])
                       if option == '--tmpfs'}
-            self.assertTrue({'/ptobench/pi-config', '/ptobench/pi-tools',
-                             '/ptobench/agent-sessions'} <= hidden)
+            self.assertIn('/run/ptobench/internal', hidden)
             self.assertIn('--ro-bind', argv)
             self.assertIn('/', argv)
             self.assertNotIn('/ptobench/candidates', argv)
             self.assertNotIn('/ptobench/public', argv)
             self.assertIn('PTOBENCH_RPC_SOCKET', argv)
+            self.assertIn('PTOBENCH_STACK_SRC_ROOT', argv)
+            for stripped in ('HTTP_PROXY', 'HTTPS_PROXY', 'http_proxy', 'https_proxy',
+                             'NO_PROXY', 'no_proxy', 'NODE_OPTIONS'):
+                self.assertNotIn(stripped, argv, stripped)
             self.assertIn('dispatch-id', argv)
             self.assertIn('tool-call-id', argv)
             self.assertEqual(argv[-3:], ['/bin/bash', '-c', 'true'])
@@ -1041,12 +1075,13 @@ for protected in ("candidate", ".benchmark_context", ".benchmark_outputs"):
     else: raise AssertionError("Agent replaced protected Workspace entry: " + protected)
 candidate.write_text("candidate = False\\n")
 pathlib.Path("candidate/tuning.json").write_text("{{}}\\n")
-for path in ("/ptobench/pi-config/settings.json", "/ptobench/pi-config/models.json",
-             "/ptobench/pi-config/auth.json"):
+assert not pathlib.Path("/ptobench").exists(), "/ptobench must not exist"
+for path in ("/run/ptobench/internal/pi-config/settings.json", "/run/ptobench/internal/pi-config/models.json",
+             "/run/ptobench/internal/pi-config/auth.json"):
     try: pathlib.Path(path).write_text("tampered")
     except OSError: pass
     else: raise AssertionError("Broker Pi config was writable: " + path)
-lock = pathlib.Path("/ptobench/pi-config/settings.json.lock")
+lock = pathlib.Path("/run/ptobench/internal/pi-config/settings.json.lock")
 lock.mkdir()
 (lock / "probe").write_text("temporary lock")
 shutil.rmtree(lock)
@@ -1062,8 +1097,8 @@ for hidden in ({str(common.BENCHMARK_ROOT / "ptobench")!r},
                {str(common.BENCHMARK_ROOT / "launcher/methods.py")!r}):
     assert not pathlib.Path(hidden).exists(), hidden
 assert os.environ["PYPTO_PROVIDER_API_KEY"] == "ptobench-local-model-gateway", "local placeholder was not set"
-assert os.environ["PTOBENCH_RPC_SOCKET"] == "/ptobench/cli.sock", "RPC socket mapping is wrong"
-assert os.environ["PTOBENCH_API_PROXY_SOCKET"] == "/ptobench/network/api.sock", "host API socket path leaked"
+assert os.environ["PTOBENCH_RPC_SOCKET"] == "/run/ptobench/cli.sock", "RPC socket mapping is wrong"
+assert os.environ["PTOBENCH_API_PROXY_SOCKET"] == "/run/ptobench/internal/network/api.sock", "host API socket path leaked"
 assert "PTOBENCH_AGENT_LAUNCH_REQUEST" not in os.environ, "launcher request leaked"
 assert "TEST_UPSTREAM_SECRET" not in os.environ, "upstream key leaked"
 assert "must-be-replaced" not in os.environ, "caller key was not replaced"
@@ -1081,7 +1116,7 @@ else: raise AssertionError("Agent reached the provider without the Gateway")
 try: socket.create_connection(("1.1.1.1", 443), .5)
 except OSError: pass
 else: raise AssertionError("Agent reached the public network")
-assert not pathlib.Path("/ptobench/runtime/bridge/network_proxy.py").exists(), "bridge source remains visible"
+assert not pathlib.Path("/run/ptobench/internal/runtime/bridge/network_proxy.py").exists(), "bridge source remains visible"
 '''
             argv, launch_environment = isolation.agent_command(
                 [TEST_PYTHON, '-c', probe_code], cwd=workspace, environment=environment,
@@ -1184,26 +1219,31 @@ assert not pathlib.Path("/ptobench/runtime/bridge/network_proxy.py").exists(), "
             response_thread = threading.Thread(target=respond, daemon=True)
             response_thread.start()
             inner = f'''import os,pathlib,subprocess
+assert not pathlib.Path("/ptobench").exists(), "/ptobench must not exist in bash"
+assert pathlib.Path("../../pto_stack_src/pypto_python/__init__.py").is_file()
+assert os.environ.get("PTOBENCH_STACK_SRC_ROOT") == str(pathlib.Path("../../pto_stack_src").resolve())
+for stripped in ("HTTP_PROXY","HTTPS_PROXY","http_proxy","https_proxy","NO_PROXY","no_proxy","NODE_OPTIONS"):
+ assert stripped not in os.environ, stripped
 candidate=pathlib.Path("candidate/candidate.py")
 assert candidate.read_text()=="VALUE = 1\\n"
 candidate.write_text("VALUE = 2\\n")
 assert pathlib.Path(".benchmark_context/README.md").read_text()=="read only\\n"
 assert pathlib.Path(".benchmark_outputs/README.md").read_text()=="read only\\n"
-for root,child in (("/ptobench/pi-config","settings.json"),
-                   ("/ptobench/pi-tools","ptobench-shell"),
-                   ("/ptobench/agent-sessions","session.jsonl")):
- private=pathlib.Path(root)
- assert private.is_dir() and list(private.iterdir())==[], root
- assert not (private/child).exists(), str(private/child)
-assert not pathlib.Path("/ptobench/pi-tools/cannbot-extension.ts").exists()
+internal=pathlib.Path("/run/ptobench/internal")
+assert internal.is_dir() and list(internal.iterdir())==[], list(internal.iterdir())
+for child in ("pi-config/settings.json","pi-tools/ptobench-shell","pi-tools/cannbot-extension.ts",
+              "agent-sessions/session.jsonl","network/api.sock","runtime/node"):
+ assert not (internal/child).exists(), str(internal/child)
 alias=pathlib.Path("candidate/private-config-link")
-alias.symlink_to("/ptobench/pi-config", target_is_directory=True)
+alias.symlink_to("/run/ptobench/internal/pi-config", target_is_directory=True)
 assert not (alias/"settings.json").exists()
 for root in ("/proc/self/root", "/proc/1/root"):
- for relative in ("ptobench/pi-config/settings.json", "ptobench/pi-tools/cannbot-extension.ts",
-                  "ptobench/agent-sessions/session.jsonl"):
+ for relative in ("run/ptobench/internal/pi-config/settings.json",
+                  "run/ptobench/internal/pi-tools/cannbot-extension.ts",
+                  "run/ptobench/internal/agent-sessions/session.jsonl",
+                  "run/ptobench/internal/network/api.sock"):
   assert not (pathlib.Path(root)/relative).exists(), root+"/"+relative
-try: os.link("/ptobench/pi-config/settings.json", "candidate/private-hardlink")
+try: os.link("/run/ptobench/internal/pi-config/settings.json", "candidate/private-hardlink")
 except OSError: pass
 else: raise AssertionError("Shell created a private config hard link")
 assert not pathlib.Path({str(other_session)!r}).exists()
@@ -1213,7 +1253,7 @@ assert result.returncode==0 and result.stdout=="broker transport ok\\n", (result
             (workspace / 'candidate/sandbox_probe.py').write_text(inner)
             shell_command = 'python3 candidate/sandbox_probe.py'
             outer = ("import subprocess\n" + f"inner = {shell_command!r}\n"
-                     + "result = subprocess.run(['/ptobench/pi-tools/ptobench-shell', '-c', inner], "
+                     + "result = subprocess.run(['/run/ptobench/internal/pi-tools/ptobench-shell', '-c', inner], "
                        "capture_output=True, text=True)\n"
                      + "assert result.returncode == 0, (result.returncode, result.stdout, result.stderr)\n")
             argv, launch_environment = isolation.agent_command(
@@ -1401,18 +1441,23 @@ class IsolatedLauncherTests(unittest.TestCase):
         self.addCleanup(case.doCleanups)
         case.launcher_config(backend='pi', budget=1)
         case.tool.write_text('#!'+case.python+'\n'+r'''
-import sys,json,os,subprocess,uuid
+import sys,json,os,stat,subprocess,uuid
 from pathlib import Path
 if '--version' in sys.argv: print('fake pi 1.0');raise SystemExit()
 if '--help' in sys.argv: print('--print --json --model --provider --thinking --mode --session-dir');raise SystemExit()
 identity=str(uuid.uuid4())
 native=Path(sys.argv[sys.argv.index('--session-dir')+1])/(identity+'.jsonl');native.parent.mkdir(parents=True,exist_ok=True)
 header={'type':'session','id':identity,'cwd':os.getcwd()};native.write_text(json.dumps(header)+'\n');print(json.dumps(header),flush=True)
+assert not Path('/ptobench').exists(), '/ptobench must not exist in Agent sandbox'
 assert not Path('/data1/home/ziruiwang/pypto-lib/pto_wiki').exists()
 assert not Path('/data1/home/ziruiwang/pypto-ci-head-672871bd-wt').exists()
-try: Path('.benchmark_context/config.py').write_text('bad')
-except OSError: pass
-else: raise AssertionError('contract was writable')
+cfg=Path('.benchmark_context/config.py')
+cfg_stat=cfg.stat()
+assert stat.S_IMODE(cfg_stat.st_mode)==0o640, oct(cfg_stat.st_mode)
+if os.getuid()!=cfg_stat.st_uid:
+ try: cfg.write_text('bad')
+ except OSError: pass
+ else: raise AssertionError('contract was writable')
 r=subprocess.run(['ptobench','evaluate','.'],capture_output=True,text=True);assert r.returncode==0,(r.returncode,r.stdout,r.stderr)
 ''')
         case.env['PTOBENCH_SANDBOX']='1'

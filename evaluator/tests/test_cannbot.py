@@ -44,7 +44,7 @@ if backend=='pi':
             sys.argv[index]=prompt_path.read_text()
     control=json.loads(sys.argv[sys.argv.index('--test-control-json')+1])
     primary=os.environ['PTOBENCH_CANNBOT_ALLOW_TASK']=='1'
-    assert os.environ.get('PTOBENCH_CANNBOT_SOCKET') == '/ptobench/cannbot.sock', repr(os.environ.get('PTOBENCH_CANNBOT_SOCKET'))
+    assert os.environ.get('PTOBENCH_CANNBOT_SOCKET') == '/run/ptobench/cannbot.sock', repr(os.environ.get('PTOBENCH_CANNBOT_SOCKET'))
     system_prompt=Path(sys.argv[sys.argv.index('--append-system-prompt')+1])
     assert system_prompt.is_file()
 else:
