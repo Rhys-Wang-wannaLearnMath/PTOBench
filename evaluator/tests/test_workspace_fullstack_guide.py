@@ -27,8 +27,9 @@ class WorkspaceFullstackGuideTests(unittest.TestCase):
             lines = guide.read_text(encoding='utf-8').splitlines()
             self.assertLessEqual(len(lines), 160, f'TOOLCHAIN_GUIDE.md too long: {len(lines)} lines')
             guide_text = '\n'.join(lines)
-            for expected in ('tuning.json', 'ptobench-toolchain', 'lock-ir', 'checkout', '/ptobench/toolchain_src/'):
+            for expected in ('tuning.json', 'ptobench-toolchain', 'lock-ir', 'checkout', '../../pto_stack_src/', '$PTOBENCH_STACK_SRC_ROOT'):
                 self.assertIn(expected, guide_text)
+            self.assertNotIn('/ptobench/', guide_text)
             for forbidden in ('perfetto', 'ptoanalyzer', 'raw_wiki'):
                 self.assertNotIn(forbidden, guide_text.lower())
 

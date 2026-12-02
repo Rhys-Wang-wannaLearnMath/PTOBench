@@ -79,6 +79,7 @@ class AuditOptRunsTests(unittest.TestCase):
                 {'type': 'message', 'message': {'role': 'assistant', 'content': [
                     {'type': 'toolCall', 'name': 'read', 'arguments': {'path': '.benchmark_context/TOOLCHAIN_GUIDE.md'}},
                     {'type': 'toolCall', 'name': 'read', 'arguments': {'path': '/ptobench/toolchain_src/pto_isa/include/pto/TAdd.hpp'}},
+                    {'type': 'toolCall', 'name': 'read', 'arguments': {'path': '../../pto_stack_src/simpler/pto_isa.pin'}},
                     {'type': 'toolCall', 'name': 'bash', 'arguments': {'command': 'ptobench-toolchain compile . && ptobench-toolchain lock-ir .'}},
                     {'type': 'toolCall', 'name': 'bash', 'arguments': {'command': 'ptobench-toolchain checkout pto-isa include/pto/TAdd.hpp .'}},
                 ]}}
@@ -113,7 +114,7 @@ class AuditOptRunsTests(unittest.TestCase):
             self.assertEqual(ca['explored']['toolchain_overlays'], {'pto_isa': ['include/pto/TAdd.hpp']})
             self.assertEqual(ca['offline_cli_and_reads']['ptobench_toolchain_total'], 3)
             self.assertTrue(ca['offline_cli_and_reads']['read_toolchain_guide'])
-            self.assertEqual(ca['offline_cli_and_reads']['read_toolchain_src_layers'], ['pto_isa'])
+            self.assertEqual(ca['offline_cli_and_reads']['read_toolchain_src_layers'], ['pto_isa', 'simpler'])
 
             md = aor.render_markdown(report)
             self.assertIn('deepseek_v4.moe_combine_pro', md)

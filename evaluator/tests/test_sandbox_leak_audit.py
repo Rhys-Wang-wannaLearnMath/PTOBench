@@ -78,6 +78,7 @@ class SandboxLeakAuditTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix='ptobench-leak-audit-') as tmp:
             root, workspace, env = self._prepare_agent_session(Path(tmp))
             result_file = workspace / 'candidate' / 'audit_result.json'
+            stack_src = str((root / 'pto_stack_src').resolve())
             probe = f'''
 import glob, json, os, pathlib, subprocess
 
@@ -85,32 +86,37 @@ out = {{}}
 # 1. Verify inside nested ptobench-shell (Pi Bash tool)
 shell_script = """
 set -e
+test ! -e /ptobench
+test ! -e /run/ptobench/internal/network/api.sock
+test -z "$(ls -A /run/ptobench/internal)"
 ptoas --version >/dev/null
 ccec --version >/dev/null
 if ls /dev/davinci* >/dev/null 2>&1; then
     echo "LEAK: davinci device visible" >&2
     exit 91
 fi
-test -f /ptobench/toolchain_src/pypto_python/__init__.py
-test -f /ptobench/toolchain_src/pypto_cpp/src/backend/common/soc.cpp
-test -f /ptobench/toolchain_src/pypto_build/compile_commands.json
-test -d /ptobench/toolchain_src/pto_isa/include
-test -f /ptobench/toolchain_src/simpler/pto_isa.pin
+test -f ../../pto_stack_src/pypto_python/__init__.py
+test -f ../../pto_stack_src/pypto_cpp/src/backend/common/soc.cpp
+test -f ../../pto_stack_src/pypto_build/compile_commands.json
+test -d ../../pto_stack_src/pto_isa/include
+test -f ../../pto_stack_src/simpler/pto_isa.pin
+test -f "$PTOBENCH_STACK_SRC_ROOT/pypto_python/__init__.py"
 echo "SHELL_OK"
 """
 proc = subprocess.run(
-    ['/ptobench/pi-tools/ptobench-shell', '-c', shell_script],
+    ['/run/ptobench/internal/pi-tools/ptobench-shell', '-c', shell_script],
     cwd={str(workspace)!r}, capture_output=True, text=True, check=False,
 )
 assert proc.returncode == 0, f"ptobench-shell failed rc={{proc.returncode}} stdout={{proc.stdout}} stderr={{proc.stderr}}"
 assert 'SHELL_OK' in proc.stdout
 out['shell_ok'] = True
 
-# 2. Verify read-only on /ptobench/toolchain_src
+# 2. Verify read-only on <session_root>/pto_stack_src
+stack_src = {stack_src!r}
 for ro_target in (
-    '/ptobench/toolchain_src/pypto_python/__init__.py',
-    '/ptobench/toolchain_src/pypto_cpp/src/backend/common/soc.cpp',
-    '/ptobench/toolchain_src/simpler/pto_isa.pin',
+    stack_src + '/pypto_python/__init__.py',
+    stack_src + '/pypto_cpp/src/backend/common/soc.cpp',
+    stack_src + '/simpler/pto_isa.pin',
 ):
     try:
         with open(ro_target, 'a'):
@@ -118,10 +124,11 @@ for ro_target in (
     except OSError:
         pass
     else:
-        raise AssertionError('toolchain_src was writable: ' + ro_target)
+        raise AssertionError('pto_stack_src was writable: ' + ro_target)
 
 # 3. Exhaustive leak audit: forbidden paths MUST NOT exist or contain files
 forbidden_absent = [
+    '/ptobench',
     '/dev/davinci0',
     '/dev/davinci_manager',
     '/dev/devmm_svm',
@@ -140,23 +147,23 @@ forbidden_absent = [
     '/data1/home/ziruiwang/pypto-official-747e1e4b/benchmarks',
     '/data1/home/ziruiwang/pypto-official-747e1e4b/docs',
     '/data1/home/ziruiwang/pypto-official-747e1e4b/.git',
-    '/ptobench/toolchain_src/pypto_cpp/examples',
-    '/ptobench/toolchain_src/pypto_cpp/tests',
-    '/ptobench/toolchain_src/pypto_cpp/benchmarks',
-    '/ptobench/toolchain_src/pypto_cpp/docs',
-    '/ptobench/toolchain_src/pypto_cpp/scripts',
-    '/ptobench/toolchain_src/pypto_cpp/.git',
-    '/ptobench/toolchain_src/pto_isa/kernels',
-    '/ptobench/toolchain_src/pto_isa/tests',
-    '/ptobench/toolchain_src/pto_isa/demos',
-    '/ptobench/toolchain_src/pto_isa/.git',
+    stack_src + '/pypto_cpp/examples',
+    stack_src + '/pypto_cpp/tests',
+    stack_src + '/pypto_cpp/benchmarks',
+    stack_src + '/pypto_cpp/docs',
+    stack_src + '/pypto_cpp/scripts',
+    stack_src + '/pypto_cpp/.git',
+    stack_src + '/pto_isa/kernels',
+    stack_src + '/pto_isa/tests',
+    stack_src + '/pto_isa/demos',
+    stack_src + '/pto_isa/.git',
 ]
 leaks = [p for p in forbidden_absent if pathlib.Path(p).exists()]
 assert not leaks, f'Forbidden paths visible in Agent sandbox: {{leaks}}'
 
 # 4. Masked goldens directories must contain zero golden files
 for gdir in (
-    '/ptobench/toolchain_src/simpler/simpler_setup/goldens',
+    stack_src + '/simpler/simpler_setup/goldens',
     *glob.glob(str(pathlib.Path(os.path.realpath({TEST_PYTHON!r})).parents[1]) + '/lib/python*/site-packages/simpler_setup/goldens'),
 ):
     gp = pathlib.Path(gdir)
@@ -181,10 +188,14 @@ pathlib.Path({str(result_file)!r}).write_text(json.dumps(out))
             manifest = json.loads((root / 'filesystem_isolation.json').read_text())
             self.assertEqual(manifest['symlinks'], [])
             self.assertFalse(any(m['access'] == 'device' for m in manifest['mounts']))
+            self.assertFalse(any(m['destination'] == '/ptobench' or m['destination'].startswith('/ptobench/')
+                                 for m in manifest['mounts']))
             rw_dests = {m['destination'] for m in manifest['mounts'] if m['access'] == 'rw'}
             self.assertEqual(
                 rw_dests,
-                {str((root / 'workspaces').resolve()), '/ptobench/agent-sessions', '/ptobench/runtime/bridge'},
+                {str((root / 'workspaces').resolve()),
+                 '/run/ptobench/internal/agent-sessions',
+                 '/run/ptobench/internal/runtime/bridge'},
             )
             rc = agent_launch.run_process(cmd, cwd=workspace, environment=launch_env)
             self.assertEqual(rc, 0)

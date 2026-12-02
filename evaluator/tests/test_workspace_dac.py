@@ -86,7 +86,7 @@ complete.write_text(json.dumps({'pid': os.getpid(), 'worker': str(worker)}))
         shell = 'python3 candidate/live_shell_probe.py'
         outer = (
             'import subprocess\n'
-            f"result = subprocess.run(['/ptobench/pi-tools/ptobench-shell', '-c', {shell!r}], "
+            f"result = subprocess.run(['/run/ptobench/internal/pi-tools/ptobench-shell', '-c', {shell!r}], "
             'capture_output=True, text=True)\n'
             'assert result.returncode == 0, (result.returncode, result.stdout, result.stderr)\n'
         )
@@ -163,10 +163,10 @@ fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace('1', '2'));
 '''
         node_environment = isolation.clean_environment()
         node_view = (isolation.View().system()
-                     .add(node_path, '/ptobench/runtime/node')
+                     .add(node_path, '/run/ptobench/internal/runtime/node')
                      .add(self.handle.initial_workspace, '/workspace', write=True))
         bubblewrap = node_view.argv(
-            ['/ptobench/runtime/node', '--input-type=module', '-e', node_script],
+            ['/run/ptobench/internal/runtime/node', '--input-type=module', '-e', node_script],
             cwd='/workspace', environment=node_environment)
         launch, launch_environment = agent_launch.prepare(
             bubblewrap, self.handle.initial_workspace, self.handle.session_root / 'agent/launcher')
@@ -266,7 +266,8 @@ denied(lambda: os.replace(context_link, context))
 denied(lambda: os.replace(outputs_link, outputs))
 context_link.unlink()
 outputs_link.unlink()
-denied(lambda: os.symlink('candidate', root / '.candidate-link'))
+denied(lambda: os.symlink('candidate', context / '.context-link'))
+denied(lambda: os.symlink('candidate', outputs / '.outputs-link'))
 denied(lambda: context.rmdir())
 denied(lambda: outputs.rmdir())
 assert context_file.read_text() == 'SIZE = 2\n'
@@ -446,10 +447,23 @@ path.chmod(0o600)
         self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_action_freeze_uses_submitted_candidate_while_agent_edits_live_tree(self):
-        ready, release, inspected = (self.repo / name for name in ('dac_ready', 'dac_release', 'dac_inspected.json'))
-        self.configure(pause=True, ready=str(ready), release=str(release), inspect_before=str(inspected))
+        inspected = self.repo / 'dac_inspected.json'
+        submitted_helper = 'VALUE = 1  # PTOBENCH_TEST_PAUSE\n'
+        (self.handle.initial_workspace / 'candidate/helper.py').write_text(submitted_helper)
+        self.configure(inspect_before=str(inspected))
         process = self.start_cli(['evaluate'])
-        self.wait_file(ready, process)
+        deadline = time.monotonic() + 15
+        ready = None
+        while time.monotonic() < deadline and ready is None:
+            matches = list(self.handle.session_root.rglob('test-ready'))
+            if matches:
+                ready = matches[0]
+                break
+            if process.poll() is not None:
+                break
+            time.sleep(.01)
+        self.assertIsNotNone(ready, f'child did not reach test-ready: exit={process.poll()}')
+        release = ready.with_name('test-release')
 
         result = self._python_agent("from pathlib import Path; Path('candidate/helper.py').write_text('VALUE = 17\\n')")
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -458,8 +472,8 @@ path.chmod(0o600)
         self.assertEqual(process.returncode, 0, stderr.decode())
         action_result = json.loads(stdout.decode().splitlines()[-1])
         snapshot = self.snapshot(action_result)
-        self.assertEqual(json.loads(inspected.read_text())['helper'], 'VALUE = 1\n')
-        self.assertEqual((snapshot / 'source/candidate/helper.py').read_text(), 'VALUE = 1\n')
+        self.assertEqual(json.loads(inspected.read_text())['helper'], submitted_helper)
+        self.assertEqual((snapshot / 'source/candidate/helper.py').read_text(), submitted_helper)
         self.assertEqual((self.handle.initial_workspace / 'candidate/helper.py').read_text(), 'VALUE = 17\n')
 
     def test_agent_edit_during_candidate_scan_retries_to_a_stable_snapshot(self):
