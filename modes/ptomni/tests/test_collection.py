@@ -207,3 +207,27 @@ def test_collect_preserves_stop_and_recovery_status(tmp_path, monkeypatch, close
     assert collected["records"]["method/ptomni/collection.json"]["status"] == expected
     assert collected["recording"]["run_status"] == round_status
     assert collected["recording"]["close_reason"] == close_reason
+
+
+def test_readonly_archive_replaces_agent_owned_files_atomically(tmp_path, monkeypatch):
+    import stat
+    from modes.ptomni import runner
+
+    native_dir = tmp_path / "native"
+    native_dir.mkdir()
+    agent_file = native_dir / "session.jsonl"
+    agent_file.write_text('{"type":"session"}\n', encoding="utf-8")
+    before_ino = agent_file.stat().st_ino
+    real_chmod = Path.chmod
+
+    def deny_agent_chmod(self, mode, *args, **kwargs):
+        if self == agent_file:
+            raise PermissionError(1, "Operation not permitted", str(self))
+        return real_chmod(self, mode, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "chmod", deny_agent_chmod)
+    runner._readonly_archive(native_dir)
+
+    assert agent_file.read_text(encoding="utf-8") == '{"type":"session"}\n'
+    assert agent_file.stat().st_ino != before_ino
+    assert stat.S_IMODE(agent_file.stat().st_mode) == 0o440

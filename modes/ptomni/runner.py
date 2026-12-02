@@ -105,11 +105,26 @@ def _mode_source_changes(root):
 
 
 def _readonly_archive(path):
+    import file_tree
     files, directories = inventory(path)
     for relative in files:
-        (Path(path) / relative).chmod(0o440)
+        target = Path(path) / relative
+        if target.lstat().st_uid != os.getuid():
+            # Agent-owned Pi native session files: replace atomically so Broker owns the read-only copy.
+            with file_tree.open_file(target) as fd, os.fdopen(os.dup(fd), "rb") as stream:
+                data = stream.read()
+            file_tree.atomic_bytes(target, data, mode=0o440)
+            continue
+        try:
+            target.chmod(0o440)
+        except PermissionError:
+            with file_tree.open_file(target) as fd, os.fdopen(os.dup(fd), "rb") as stream:
+                data = stream.read()
+            file_tree.atomic_bytes(target, data, mode=0o440)
     for relative in reversed(directories):
-        (Path(path) / relative).chmod(0o550)
+        target = Path(path) / relative
+        if target.lstat().st_uid == os.getuid():
+            target.chmod(0o550)
 
 
 def _record_value(path, default=None):
