@@ -104,14 +104,14 @@ All Python commands MUST use `/data1/home/ziruiwang/pypto-lib/.venv-official/bin
 **Description:** Upgrade `evaluator/tuning.py` and `evaluator/common.py` on `opt` so `candidate/tuning.json` accepts both legacy v1 flat keys and full-stack Schema v2 controls across PyPTO (`memory_planner`, `enable_pypto_l0c_double_buffer`, `analyze_auto_scopes_for_deps`, `runtime`, `verification_level`, `emit_source_loc`, `disabled_passes`), `ptoas_flags` (`v0.60` CLI flags with automatic `--enable-insert-sync` conflict resolution), `ccec_flags` / `ccec_aic_flags` / `ccec_aiv_flags` / `orch_cxx_flags`, `simpler` (`ring_task_window`, `ring_heap`, `ring_dep_pool`, L2+L3 `aicpu_thread_num`, `reset_persistent_windows`, bounded `runtime_env`), and `ir_override`, guarded by strict argv-token regex & denylist validation.
 
 **Acceptance criteria:**
-- [ ] Legacy v1 `tuning.json` files validate identically to before (`tuning_defaults(case)` unchanged for baseline certification), while all 4 layers of v2 switches validate and project cleanly onto `RunConfig`, `DistributedConfig`, and `_ptobench_tuning_record`.
-- [ ] Unsafe flags (`-o`, `-I/etc`, `-fplugin=...`, `-include`, `--crash-diagnostics-dir=...`, shell metacharacters/whitespace, oversized `ring_heap > 16 GiB`, diagnostic profiling flags) raise `ValueError` before Candidate import.
-- [ ] `aicpu_thread_num` in `tuning.json` overrides both L2 `RunConfig.aicpu_thread_num` and L3 `DistributedConfig.aicpu_thread_num`.
+- [x] Legacy v1 `tuning.json` files validate identically to before (`tuning_defaults(case)` unchanged for baseline certification), while all 4 layers of v2 switches validate and project cleanly onto `RunConfig`, `DistributedConfig`, and `_ptobench_tuning_record`.
+- [x] Unsafe flags (`-o`, `-I/etc`, `-fplugin=...`, `-include`, `--crash-diagnostics-dir=...`, shell metacharacters/whitespace, oversized `ring_heap > 16 GiB`, diagnostic profiling flags) raise `ValueError` before Candidate import.
+- [x] `aicpu_thread_num` in `tuning.json` overrides both L2 `RunConfig.aicpu_thread_num` and L3 `DistributedConfig.aicpu_thread_num`.
 
 **Verification:**
-- [ ] Tests pass: `PYTHONPATH=.:evaluator:evaluator/tests /data1/home/ziruiwang/pypto-lib/.venv-official/bin/python -m unittest evaluator/tests/test_tuning_v2.py -v`
-- [ ] Build succeeds: `PYTHONPATH=.:evaluator:evaluator/tests /data1/home/ziruiwang/pypto-lib/.venv-official/bin/python -m py_compile evaluator/tuning.py evaluator/common.py`
-- [ ] Manual check: Validate sample `tuning.json` payloads exercising `--enable-graph-sync-solver`, `-mllvm -cce-aicore-misched=3`, `runtime="host_build_graph"`, and `ring_heap` on both L2 and L3 Case configs.
+- [x] Tests pass: `PYTHONPATH=.:evaluator:evaluator/tests /data1/home/ziruiwang/pypto-lib/.venv-official/bin/python -m unittest evaluator/tests/test_tuning_v2.py -v`
+- [x] Build succeeds: `PYTHONPATH=.:evaluator:evaluator/tests /data1/home/ziruiwang/pypto-lib/.venv-official/bin/python -m py_compile evaluator/tuning.py evaluator/common.py`
+- [x] Manual check: Validate sample `tuning.json` payloads exercising `--enable-graph-sync-solver`, `-mllvm -cce-aicore-misched=3`, `runtime="host_build_graph"`, and `ring_heap` on both L2 and L3 Case configs.
 
 **Dependencies:** Task 3
 
@@ -131,14 +131,14 @@ All Python commands MUST use `/data1/home/ziruiwang/pypto-lib/.venv-official/bin
 **Description:** Create `evaluator/ir_override.py` and wire it into `evaluator/workflow.py` and `evaluator/session_actions.py`. Every `evaluate`/`profile` mirrors readable compiled IR (`ptoas/*.pto`, `ptoas/*.cpp`, `kernels/{aic,aiv}/*.cpp`, `orchestration/*`, `next_levels/**`, `*_meta.json`, `report/*`) to `.benchmark_outputs/latest_ir/`. When `candidate/ir_override/` is enabled (`artifact` or `patch` mode), `ir_override.py` uses `ir_manifest.json` SHA-256 content hashes (immune to copy `mtime` drift!) to either re-run `ptoas v0.60` (with `tuning.ptoas_flags`) on modified `.pto` files or preserve hand-edited `kernels/{aic,aiv}/*.cpp` & `orchestration/*` directly, invalidating `.o/.so` caches and executing via `golden.runner.run(..., runtime_dir=...)`.
 
 **Acceptance criteria:**
-- [ ] After `evaluate`, `.benchmark_outputs/latest_ir/` contains readable `.pto` and `.cpp` files without binary `.so`/`.o` clutter.
-- [ ] Hand-editing `ptoas/<unit>.pto` in `candidate/ir_override/artifact/` triggers `ptoas` regeneration with custom `ptoas_flags`, whereas hand-editing `kernels/aiv/<func>.cpp` (e.g., inserting a comment/intrinsic) skips `ptoas` and compiles the edited `.cpp` straight through `ccec` — even after copying `candidate/` to a fresh directory with reset `mtime`s.
-- [ ] Both L2 single-card (`moe_combine_pro`) and L3 multi-card (`lm_head_tp2_pro` `next_levels/`) artifact overrides pass correctness and referee timing.
+- [x] After `evaluate`, `.benchmark_outputs/latest_ir/` contains readable `.pto` and `.cpp` files without binary `.so`/`.o` clutter.
+- [x] Hand-editing `ptoas/<unit>.pto` in `candidate/ir_override/artifact/` triggers `ptoas` regeneration with custom `ptoas_flags`, whereas hand-editing `kernels/aiv/<func>.cpp` (e.g., inserting a comment/intrinsic) skips `ptoas` and compiles the edited `.cpp` straight through `ccec` — even after copying `candidate/` to a fresh directory with reset `mtime`s.
+- [x] Both L2 single-card (`moe_combine_pro`) and L3 multi-card (`lm_head_tp2_pro` `next_levels/`) artifact overrides pass correctness and referee timing.
 
 **Verification:**
-- [ ] Tests pass: `PYTHONPATH=.:evaluator:evaluator/tests /data1/home/ziruiwang/pypto-lib/.venv-official/bin/python -m unittest evaluator/tests/test_ir_override.py -v`
-- [ ] Build succeeds: `PYTHONPATH=.:evaluator:evaluator/tests /data1/home/ziruiwang/pypto-lib/.venv-official/bin/python -m py_compile evaluator/ir_override.py evaluator/workflow.py evaluator/session_actions.py`
-- [ ] Manual check: Lock IR on `moe_combine_pro`, hand-edit `kernels/aiv/*.cpp`, copy tree to simulate `snapshot_000001`, run isolated `evaluate`, and verify the edited `.cpp` compiled into the executed `.elf`.
+- [x] Tests pass: `PYTHONPATH=.:evaluator:evaluator/tests /data1/home/ziruiwang/pypto-lib/.venv-official/bin/python -m unittest evaluator/tests/test_ir_override.py -v`
+- [x] Build succeeds: `PYTHONPATH=.:evaluator:evaluator/tests /data1/home/ziruiwang/pypto-lib/.venv-official/bin/python -m py_compile evaluator/ir_override.py evaluator/workflow.py evaluator/session_actions.py`
+- [x] Manual check: Lock IR on `moe_combine_pro`, hand-edit `kernels/aiv/*.cpp`, copy tree to simulate `snapshot_000001`, run isolated `evaluate`, and verify the edited `.cpp` compiled into the executed `.elf`.
 
 **Dependencies:** Task 3, Task 4
 
@@ -159,14 +159,14 @@ All Python commands MUST use `/data1/home/ziruiwang/pypto-lib/.venv-official/bin
 **Description:** Implement `evaluator/fullstack_hooks.py` and integrate with `evaluator/worker_startup.py` and `evaluator/candidate_execution.py` to: (1) inject `tuning.ptoas_flags`, `tuning.ccec_flags` / `ccec_aic_flags` / `ccec_aiv_flags` (updating `KernelCompiler.incore_compile_cache_token`!), `orch_cxx_flags`, and `disabled_passes` at Worker startup; (2) materialize sparse overlays for `candidate/toolchain/pypto_python/` (`0.0s` `PYTHONPATH` prepend) and `candidate/toolchain/pto_isa/` (merged header tree with Host-verified SHA-256 stamp in `worker.json`, bypassing `pto_isa.pin` check only when `candidate/toolchain/pto_isa/` is active).
 
 **Acceptance criteria:**
-- [ ] Unmodified workspaces incur `0.00s` extra startup or compile overhead and keep strict `pto_isa.pin` verification.
-- [ ] Adding a sparse file under `candidate/toolchain/pypto_python/` or `candidate/toolchain/pto_isa/include/pto/...` takes effect inside isolated `evaluate` (including forked L3 child processes via `sitecustomize.py`) and records overlay SHA-256 provenance in `worker_execution.json`.
-- [ ] Custom `ptoas_flags` (including `--enable-graph-sync-solver` auto-dropping `--enable-insert-sync`) and `ccec_flags` (`-mllvm -cce-aicore-misched=3`) visibly reach `ptoas` and `ccec` invocations and invalidate stale kernel caches.
+- [x] Unmodified workspaces incur `0.00s` extra startup or compile overhead and keep strict `pto_isa.pin` verification.
+- [x] Adding a sparse file under `candidate/toolchain/pypto_python/` or `candidate/toolchain/pto_isa/include/pto/...` takes effect inside isolated `evaluate` (including forked L3 child processes via `sitecustomize.py`) and records overlay SHA-256 provenance in `worker_execution.json`.
+- [x] Custom `ptoas_flags` (including `--enable-graph-sync-solver` auto-dropping `--enable-insert-sync`) and `ccec_flags` (`-mllvm -cce-aicore-misched=3`) visibly reach `ptoas` and `ccec` invocations and invalidate stale kernel caches.
 
 **Verification:**
-- [ ] Tests pass: `PYTHONPATH=.:evaluator:evaluator/tests /data1/home/ziruiwang/pypto-lib/.venv-official/bin/python -m unittest evaluator/tests/test_fullstack_hooks.py -v`
-- [ ] Build succeeds: `PYTHONPATH=.:evaluator:evaluator/tests /data1/home/ziruiwang/pypto-lib/.venv-official/bin/python -m py_compile evaluator/fullstack_hooks.py evaluator/worker_startup.py evaluator/candidate_execution.py`
-- [ ] Manual check: Verify `worker_execution.json` logs active `ptoas_flags`, `ccec_flags`, and `toolchain_overlays` SHA-256 digests.
+- [x] Tests pass: `PYTHONPATH=.:evaluator:evaluator/tests /data1/home/ziruiwang/pypto-lib/.venv-official/bin/python -m unittest evaluator/tests/test_fullstack_hooks.py -v`
+- [x] Build succeeds: `PYTHONPATH=.:evaluator:evaluator/tests /data1/home/ziruiwang/pypto-lib/.venv-official/bin/python -m py_compile evaluator/fullstack_hooks.py evaluator/worker_startup.py evaluator/candidate_execution.py`
+- [x] Manual check: Verify `worker_execution.json` logs active `ptoas_flags`, `ccec_flags`, and `toolchain_overlays` SHA-256 digests.
 
 **Dependencies:** Task 4, Task 5
 
@@ -187,14 +187,14 @@ All Python commands MUST use `/data1/home/ziruiwang/pypto-lib/.venv-official/bin
 **Description:** Create `evaluator/toolchain_builder.py` and wire into `evaluator/candidate_execution.py` and `evaluator/fullstack_hooks.py` to compile sparse C++ overlays in `candidate/toolchain/simpler/` (via redirected `RuntimeBuilder` with content-hash cache stamp; `~0.2–2.2s` incremental / `15s` cold) and `candidate/toolchain/pypto_cpp/` (delta `.cpp -> .o` with `-O2 -g0` + `-Wl,--strip-debug` link against read-only `/ptobench/toolchain_src/pypto_build/*.o`; `~21.8s` 1-file delta). Persist compiled binaries in a Host-owned content-SHA256 cache (`<session_root>/.trusted_toolchain_cache/<sha256>/`) mounted RO into subsequent Eval Workers and `finish` verification.
 
 **Acceptance criteria:**
-- [ ] Editing 1 C++ file in `candidate/toolchain/simpler/` rebuilds `simpler` in `< 20s` cold (`< 3.5s` incremental in `.toolchain_build`), and the second `evaluate` with unchanged `candidate/toolchain/` hits `.trusted_toolchain_cache/<sha256>/` in `< 0.2s`.
-- [ ] Editing 1 C++ file in `candidate/toolchain/pypto_cpp/src/...` builds a working `~13 MiB` `pypto_core.cpython-310-aarch64-linux-gnu.so` in `< 30s` without modifying `/data1/home/ziruiwang/pypto-official-747e1e4b`.
-- [ ] Deleting `.trusted_toolchain_cache/` before `finalize_session` (`finish`) cleanly rebuilds the exact custom toolchain from `snapshots/snapshot_*/source/candidate/toolchain/` and reproduces PASS.
+- [x] Editing 1 C++ file in `candidate/toolchain/simpler/` rebuilds `simpler` in `< 20s` cold (`< 3.5s` incremental in `.toolchain_build`), and the second `evaluate` with unchanged `candidate/toolchain/` hits `.trusted_toolchain_cache/<sha256>/` in `< 0.2s`.
+- [x] Editing 1 C++ file in `candidate/toolchain/pypto_cpp/src/...` builds a working `~13 MiB` `pypto_core.cpython-310-aarch64-linux-gnu.so` in `< 30s` without modifying `/data1/home/ziruiwang/pypto-official-747e1e4b`.
+- [x] Deleting `.trusted_toolchain_cache/` before `finalize_session` (`finish`) cleanly rebuilds the exact custom toolchain from `snapshots/snapshot_*/source/candidate/toolchain/` and reproduces PASS.
 
 **Verification:**
-- [ ] Tests pass: `PYTHONPATH=.:evaluator:evaluator/tests /data1/home/ziruiwang/pypto-lib/.venv-official/bin/python -m unittest evaluator/tests/test_toolchain_builder.py -v`
-- [ ] Build succeeds: `PYTHONPATH=.:evaluator:evaluator/tests /data1/home/ziruiwang/pypto-lib/.venv-official/bin/python -m py_compile evaluator/toolchain_builder.py evaluator/fullstack_hooks.py evaluator/candidate_execution.py`
-- [ ] Manual check: Run `git -C /data1/home/ziruiwang/pypto-official-747e1e4b status --porcelain` and `inspect_environment.py` after test suite to confirm zero host mutation.
+- [x] Tests pass: `PYTHONPATH=.:evaluator:evaluator/tests /data1/home/ziruiwang/pypto-lib/.venv-official/bin/python -m unittest evaluator/tests/test_toolchain_builder.py -v`
+- [x] Build succeeds: `PYTHONPATH=.:evaluator:evaluator/tests /data1/home/ziruiwang/pypto-lib/.venv-official/bin/python -m py_compile evaluator/toolchain_builder.py evaluator/fullstack_hooks.py evaluator/candidate_execution.py`
+- [x] Manual check: Run `git -C /data1/home/ziruiwang/pypto-official-747e1e4b status --porcelain` and `inspect_environment.py` after test suite to confirm zero host mutation.
 
 **Dependencies:** Task 6
 
@@ -212,9 +212,9 @@ All Python commands MUST use `/data1/home/ziruiwang/pypto-lib/.venv-official/bin
 ---
 
 ## Checkpoint 2: After Tasks 4–7 (Full-Stack Openness & Reproducibility)
-- [ ] All 4 tuning layers, `.pto`/`.cce` overrides, and all 4 source overlay layers (`pypto_python`, `pto_isa`, `simpler`, `pypto_core`) pass end-to-end isolated evaluation tests
-- [ ] Untouched default Candidate runs incur `0.00s` extra toolchain build time
-- [ ] Snapshot creation + `finish` verification reproduces custom flags, IR overrides, and C++ toolchain overlays from `candidate/` alone without bloating snapshots with `.o`/`.so` caches
+- [x] All 4 tuning layers, `.pto`/`.cce` overrides, and all 4 source overlay layers (`pypto_python`, `pto_isa`, `simpler`, `pypto_core`) pass end-to-end isolated evaluation tests
+- [x] Untouched default Candidate runs incur `0.00s` extra toolchain build time
+- [x] Snapshot creation + `finish` verification reproduces custom flags, IR overrides, and C++ toolchain overlays from `candidate/` alone without bloating snapshots with `.o`/`.so` caches
 
 ---
 

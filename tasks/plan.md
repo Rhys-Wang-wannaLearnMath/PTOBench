@@ -425,11 +425,11 @@ Detailed task specifications with acceptance criteria, verification commands, fi
 - [x] **Checkpoint 1**: Trusted Referee & Multi-Card Anti-Cheat Verified
 
 #### Phase 2: Full-Stack Switches, IR Override & Per-Case Toolchain Overlays
-- [ ] Task 4: Expand `tuning.py` to Schema v2 across all four compiler/runtime layers
-- [ ] Task 5: Add `.benchmark_outputs/latest_ir/` mirroring and SHA-256 `.pto`/`.cce` override replay
-- [ ] Task 6: Wire `ptoas`/`ccec` flags and `pypto_python` + `pto_isa` overlays into worker startup
-- [ ] Task 7: Add incremental `simpler` C++ and delta `pypto_core` builders with host SHA-256 cache
-- [ ] **Checkpoint 2**: Full-Stack Openness & Snapshot Reproducibility Verified
+- [x] Task 4: Expand `tuning.py` to Schema v2 across all four compiler/runtime layers
+- [x] Task 5: Add `.benchmark_outputs/latest_ir/` mirroring and SHA-256 `.pto`/`.cce` override replay
+- [x] Task 6: Wire `ptoas`/`ccec` flags and `pypto_python` + `pto_isa` overlays into worker startup
+- [x] Task 7: Add incremental `simpler` C++ and delta `pypto_core` builders with host SHA-256 cache
+- [x] **Checkpoint 2**: Full-Stack Openness & Snapshot Reproducibility Verified
 
 #### Phase 3: Clean Bubblewrap Sandbox, Toolchain CLI & High-SNR Workspace
 - [ ] Task 8: Mount leak-free `/ptobench/toolchain_src` and CPU compilers in Bubblewrap sandboxes

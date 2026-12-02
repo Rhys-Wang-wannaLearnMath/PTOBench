@@ -157,7 +157,16 @@ def configure_devices(runtime, metadata):
     logical = []
     for physical in devices['physical']:
         value = ctypes.c_int32()
-        code = library.aclrtGetLogicDevIdByPhyDevId(physical, ctypes.byref(value))
+        code = 0
+        for attempt in range(3):
+            code = library.aclrtGetLogicDevIdByPhyDevId(physical, ctypes.byref(value))
+            if code == 0:
+                break
+            if code == 507899 and attempt < 2:
+                import time
+                time.sleep(0.25)
+                continue
+            break
         if code:
             raise RuntimeError(f'cannot resolve sandbox NPU {physical} (ACL {code})')
         logical.append(value.value)
@@ -392,6 +401,9 @@ def isolated_evaluate(arguments):
     try:
         profile = common._environment_profile(case)
         devices = isolation.device_mapping(runtime)
+        import fullstack_hooks
+        overlays = fullstack_hooks.inspect_toolchain_overlays(candidate)
+        fullstack_tuning = getattr(runtime, '_ptobench_fullstack_tuning', None)
         mode = os.environ.get('PYPTO_BENCH_PROFILE', 'clean')
         benchmark_phase = arguments['phase'] in {'all', 'performance'}
         use_referee = (mode == 'clean' and profile.get('platform') != 'cpu' and benchmark_phase)
@@ -400,6 +412,13 @@ def isolated_evaluate(arguments):
         metadata['devices'] = devices
         if audit_round is not None:
             metadata['audit_round'] = audit_round
+        if fullstack_tuning is not None:
+            metadata['fullstack_tuning'] = fullstack_tuning
+        if overlays:
+            metadata['toolchain_overlays'] = {
+                layer: {'sha256': info['sha256'], 'file_count': info['file_count'], 'files': info['files']}
+                for layer, info in overlays.items()
+            }
         sys.path.insert(0, str(common.BENCHMARK_ROOT))
         from modes._shared.profile_identity import collect as collect_device_identity
         device_identity_before = collect_device_identity(devices)
@@ -407,6 +426,8 @@ def isolated_evaluate(arguments):
         common.write_json(context / 'worker.json', metadata)
         view = isolation.View().system().toolchain(profile, runtime,
             devices=devices['physical'] if devices else None)
+        extra_python_paths = []
+        effective_isa_root = None
         if profile.get('platform') != 'cpu':
             # Resolve/verify the compiler's pin on the trusted side. The worker must
             # not write the installed resolver's shared lock/cache or see ISA docs.
@@ -415,17 +436,70 @@ def isolated_evaluate(arguments):
             from simpler_setup.pto_isa import ensure_pto_isa_root as ensure_runtime_isa
             if Path(ensure_runtime_isa()).resolve() != pinned.resolve():
                 raise RuntimeError('PyPTO and runtime require different pinned ISA roots')
-            metadata['pto_isa_root'] = str(pinned)
-            revision = subprocess.run(['git', '-C', str(pinned), 'rev-parse', 'HEAD'],
-                                      capture_output=True, text=True, timeout=5)
-            status = subprocess.run(['git', '-C', str(pinned), 'status', '--porcelain=v1',
-                                     '--untracked-files=normal'], capture_output=True, text=True, timeout=5)
-            metadata['pto_isa_revision'] = (revision.stdout.strip()
-                if revision.returncode == status.returncode == 0 and not status.stdout.strip() else None)
-            common.write_json(context / 'worker.json', metadata)
             for headers in ('include', 'pkg_inc'):
                 if (pinned / headers).is_dir():
                     view.add(pinned / headers)
+            if 'pto_isa' in overlays:
+                isa_overlay_dir = private / 'overlays' / 'pto_isa'
+                fullstack_hooks.materialize_pto_isa_overlay(
+                    pinned, Path(overlays['pto_isa']['source_dir']), isa_overlay_dir
+                )
+                view.add(isa_overlay_dir, '/ptobench/overlays/pto_isa')
+                metadata['pto_isa_root'] = '/ptobench/overlays/pto_isa'
+                metadata['custom_pto_isa_sha256'] = overlays['pto_isa']['sha256']
+                effective_isa_root = isa_overlay_dir
+            else:
+                metadata['pto_isa_root'] = str(pinned)
+                effective_isa_root = pinned
+                revision = subprocess.run(['git', '-C', str(pinned), 'rev-parse', 'HEAD'],
+                                          capture_output=True, text=True, timeout=5)
+                status = subprocess.run(['git', '-C', str(pinned), 'status', '--porcelain=v1',
+                                         '--untracked-files=normal'], capture_output=True, text=True, timeout=5)
+                metadata['pto_isa_revision'] = (revision.stdout.strip()
+                    if revision.returncode == status.returncode == 0 and not status.stdout.strip() else None)
+            common.write_json(context / 'worker.json', metadata)
+        toolchain_builds = {}
+        pypto_core_build = None
+        if 'pypto_cpp' in overlays:
+            import toolchain_builder
+            pypto_core_build = toolchain_builder.ensure_cached_pypto_core_build(candidate, overlays)
+            if pypto_core_build:
+                toolchain_builds['pypto_cpp'] = pypto_core_build
+        if 'pypto_python' in overlays or pypto_core_build is not None:
+            pypto_pkg_dir = private / 'overlays' / 'pypto_pkg'
+            fullstack_hooks.materialize_pypto_python_overlay(
+                Path(overlays['pypto_python']['source_dir']) if 'pypto_python' in overlays else None,
+                pypto_pkg_dir,
+                custom_pypto_core_so=Path(pypto_core_build['so_path']) if pypto_core_build else None,
+            )
+            view.add(pypto_pkg_dir, '/ptobench/overlays/pypto_pkg')
+            extra_python_paths.append('/ptobench/overlays/pypto_pkg')
+        if 'simpler' in overlays:
+            import toolchain_builder
+            runtime_name = (
+                (fullstack_tuning or {}).get('pypto', {}).get('runtime')
+                or 'tensormap_and_ringbuffer'
+            )
+            simpler_build = toolchain_builder.ensure_cached_simpler_build(
+                candidate,
+                overlays,
+                platform=getattr(runtime, 'platform', None) or profile.get('platform', 'a2a3'),
+                runtime_name=runtime_name,
+                pto_isa_root=effective_isa_root,
+            )
+            if simpler_build:
+                view.add(Path(simpler_build['lib_dir']), '/ptobench/overlays/simpler_lib')
+                metadata['custom_simpler_lib_dir'] = '/ptobench/overlays/simpler_lib'
+                toolchain_builds['simpler'] = simpler_build
+            simpler_py_pkg = toolchain_builder.materialize_simpler_python_overlay(
+                Path(overlays['simpler']['source_dir']), private / 'overlays' / 'simpler_pkg'
+            )
+            if simpler_py_pkg is not None:
+                view.add(simpler_py_pkg, '/ptobench/overlays/simpler_pkg')
+                extra_python_paths.append('/ptobench/overlays/simpler_pkg')
+        if toolchain_builds:
+            metadata['toolchain_builds'] = toolchain_builds
+            common.write_json(context / 'worker.json', metadata)
         if use_referee:
             import referee_build
             import referee_host
@@ -458,14 +532,14 @@ def isolated_evaluate(arguments):
         # Canonical Case profile settings must apply before Candidate import, even
         # for keys outside the generic inherited-environment allowlist.
         env.update(updates)
-        python_path = [str(common.BENCHMARK_ROOT), str(common.BENCHMARK_ROOT / 'evaluator')]
+        python_path = [*extra_python_paths, str(common.BENCHMARK_ROOT), str(common.BENCHMARK_ROOT / 'evaluator')]
         if env.get('PYTHONPATH'):
             python_path.append(env['PYTHONPATH'])
         env['PYTHONPATH'] = os.pathsep.join(python_path)
         sys.path.insert(0, str(common.BENCHMARK_ROOT))
         from modes._shared.profile_environment import isolated_environment
         env = isolated_environment(env, devices)
-        if metadata.get('pto_isa_root') or use_referee:
+        if metadata.get('pto_isa_root') or use_referee or fullstack_tuning or overlays:
             from worker_startup import sitecustomize_source
             startup = private / 'python_startup'
             startup.mkdir()

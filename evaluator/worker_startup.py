@@ -7,6 +7,7 @@ or falling back to mutable ambient PTO_ISA_ROOT values.
 from __future__ import annotations
 
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -19,16 +20,31 @@ def install(metadata_path='/ptobench/worker.json'):
     except ImportError:
         pass
     metadata = json.loads(Path(metadata_path).read_text())
+    try:
+        import fullstack_hooks
+        if metadata.get('custom_simpler_lib_dir'):
+            fullstack_hooks.install_simpler_runtime_override(metadata['custom_simpler_lib_dir'])
+        if metadata.get('fullstack_tuning'):
+            fullstack_hooks.install_fullstack_hooks(metadata['fullstack_tuning'])
+    except ImportError:
+        pass
     root = metadata.get('pto_isa_root')
     if root is None:
         return
     path = Path(root)
     revision = metadata.get('pto_isa_revision')
+    custom_isa_sha = metadata.get('custom_pto_isa_sha256')
     if not path.is_absolute() or not (path / 'include').is_dir():
         raise RuntimeError('verified worker ISA headers are unavailable')
     import simpler_setup.pto_isa as runtime_isa
-    if not revision or runtime_isa.read_pto_isa_pin() != revision:
-        raise RuntimeError('verified worker ISA revision differs from installed pin')
+    if custom_isa_sha:
+        if not isinstance(custom_isa_sha, str) or len(custom_isa_sha) != 64:
+            raise RuntimeError('invalid custom worker ISA digest')
+        effective_revision = custom_isa_sha
+    else:
+        if not revision or runtime_isa.read_pto_isa_pin() != revision:
+            raise RuntimeError('verified worker ISA revision differs from installed pin')
+        effective_revision = revision
     import pypto.runtime.pto_isa as isa
     isa._resolve_pinned_pto_isa_root = lambda: str(path)
     runtime_isa.ensure_pto_isa_root = lambda **kwargs: str(path)
@@ -38,7 +54,7 @@ def install(metadata_path='/ptobench/worker.json'):
         return
     def clean_revision(candidate):
         if Path(candidate) == path:
-            return True, revision
+            return True, effective_revision
         return original(candidate)
     clean_revision._ptobench_verified_isa = True
     device_runner._clean_git_revision = clean_revision
@@ -58,9 +74,17 @@ def sitecustomize_source():
 
 
 def runtime_environment(updates):
-    """Retain the trusted hook when a Case overrides PYTHONPATH for execution."""
+    """Retain the trusted hook and active toolchain overlays when a Case overrides PYTHONPATH."""
     result = dict(updates)
     startup = Path('/ptobench/python_startup')
     if (startup / 'sitecustomize.py').is_file():
-        result['PYTHONPATH'] = str(startup) + ':' + str(Path(__file__).parent) + ':' + result.get('PYTHONPATH', '')
+        prefixes = [str(startup)]
+        for overlay_pkg in ('/ptobench/overlays/pypto_pkg', '/ptobench/overlays/simpler_pkg'):
+            if Path(overlay_pkg).is_dir():
+                prefixes.append(overlay_pkg)
+        prefixes.append(str(Path(__file__).parent))
+        existing = result.get('PYTHONPATH') or os.environ.get('PYTHONPATH', '')
+        if existing:
+            prefixes.append(existing)
+        result['PYTHONPATH'] = ':'.join(prefixes)
     return result

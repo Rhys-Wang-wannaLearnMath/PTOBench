@@ -45,6 +45,17 @@ def observe_runtime(runtime=None):
                 target['device_ids'] = mapping['configured']
         record['effective_target'] = target
         record['tuning'] = getattr(runtime, '_ptobench_tuning_record', None)
+        if hasattr(runtime, '_ptobench_fullstack_tuning'):
+            record['fullstack_tuning'] = runtime._ptobench_fullstack_tuning
+        if os.environ.get('PTOBENCH_WORKER') == '1' and os.environ.get('PTOBENCH_WORKER_METADATA'):
+            try:
+                wmeta = common.read_json(Path(os.environ['PTOBENCH_WORKER_METADATA']))
+                if wmeta.get('toolchain_overlays'):
+                    record['toolchain_overlays'] = wmeta['toolchain_overlays']
+                if wmeta.get('toolchain_builds'):
+                    record['toolchain_builds'] = wmeta['toolchain_builds']
+            except (OSError, ValueError):
+                pass
         write(Path(path), record)
     import golden.runner as runner
     originals = {}

@@ -190,6 +190,9 @@ def evaluate_candidate(
         from worker_startup import install, runtime_environment
         updates = runtime_environment(updates)
         install(os.environ['PTOBENCH_WORKER_METADATA'])
+    elif getattr(runtime, '_ptobench_fullstack_tuning', None):
+        import fullstack_hooks
+        fullstack_hooks.install_fullstack_hooks(runtime._ptobench_fullstack_tuning)
     program = make_program(load_candidate(), case)
     benchmark = phase in {"all", "performance"}
     reset_inputs = case.get("state", {}).get("behavior", "none") != "none"
@@ -215,6 +218,15 @@ def evaluate_candidate(
             "fn": program, "specs": specs, "config": runtime,
             "compare_fn": compare, "golden_data": str(fixture),
         }
+        fullstack_tuning = getattr(runtime, "_ptobench_fullstack_tuning", None)
+        if (
+            fullstack_tuning
+            and "reset_persistent_windows" in fullstack_tuning.get("simpler", {})
+            and getattr(runtime, "distributed_config", None) is not None
+        ):
+            run_arguments["reset_persistent_windows"] = bool(
+                fullstack_tuning["simpler"]["reset_persistent_windows"]
+            )
         bridge_ctx = (
             bridge(
                 fixture_id,
@@ -223,13 +235,26 @@ def evaluate_candidate(
             )
             if worker else nullcontext()
         )
+        import ir_override
         with fixture_build_root(case, fixture_id), bridge_ctx, execution_record.observe_runtime(runtime), common.environment_scope(
             updates, benchmark=benchmark, reset_inputs=reset_inputs,
             warmup=warmup, rounds=rounds,
         ), pair_dispatches(
                        enabled=common.profiling_mode() in ('runtime', 'combined')
-                       and runtime.platform in ('a2a3','a5')):
+                       and runtime.platform in ('a2a3','a5')), ir_override.override_scope(
+            candidate_workspace, fixture_id, fullstack_tuning, run_arguments
+        ):
             result = run(**run_arguments)
+        if result.work_dir is not None and Path(result.work_dir).is_dir():
+            artifact_env = os.environ.get("PYPTO_BENCH_ARTIFACT_DIR")
+            if artifact_env:
+                ir_dest = Path(artifact_env).parent / "latest_ir"
+                if len(common.declared_fixture_ids(case)) > 1:
+                    ir_dest = ir_dest / fixture_id
+                try:
+                    ir_override.mirror_readable_ir(result.work_dir, ir_dest)
+                except OSError:
+                    pass
         # Tensor directions are stamped from the compiled artifact during run().
         # Compare the candidate contract only after that stamp exists.
         directions_ready = all(

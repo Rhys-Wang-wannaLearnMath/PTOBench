@@ -818,6 +818,20 @@ def _publish_diagnostics(original, frozen, internal_mode, action_result, raw_res
             os.fsync(fd)
         finally:
             file_tree.remove_at(fd, temporary.name)
+        # Also publish readable compiled IR mirror (.benchmark_outputs/latest_ir/) if present.
+        ir_source = saved / '.benchmark_outputs' / 'latest_ir'
+        if ir_source.is_dir():
+            ir_tmp = parent / f'.latest_ir.publish_{uuid.uuid4().hex}'
+            with file_tree.open_directory(ir_tmp, create=True):
+                pass
+            try:
+                workspace.copy_tree(ir_source, ir_tmp)
+                workspace._readonly(ir_tmp)
+                file_tree.remove_at(fd, 'latest_ir')
+                os.rename(ir_tmp.name, 'latest_ir', src_dir_fd=fd, dst_dir_fd=fd)
+                os.fsync(fd)
+            finally:
+                file_tree.remove_at(fd, ir_tmp.name)
 
 
 def reject_request(session_root, action, error, *, path=None, mode=None):

@@ -531,12 +531,35 @@ def environment(
 
         runtime_fields.update(settings(profile_mode))
     # Apply Agent tuning last so diagnostic presets cannot silently replace it.
-    runtime_fields.update({name: value for name, value in effective_tuning.items() if value is not None})
+    fullstack = tuning_policy.extract_fullstack(effective_tuning)
+    if fullstack["simpler"].get("runtime_env"):
+        updates.update(fullstack["simpler"]["runtime_env"])
+    _runconfig_direct = {
+        "memory_planner", "analyze_auto_scopes_for_deps",
+        "ring_task_window", "ring_heap", "ring_dep_pool", "aicpu_thread_num",
+    }
+    for name in _runconfig_direct:
+        if name in effective_tuning and effective_tuning[name] is not None:
+            runtime_fields[name] = effective_tuning[name]
+    if "strategy" in effective_tuning:
+        from pypto.ir.pass_manager import OptimizationStrategy
+        strat_name = effective_tuning["strategy"]
+        if hasattr(OptimizationStrategy, strat_name):
+            runtime_fields["strategy"] = getattr(OptimizationStrategy, strat_name)
+        else:
+            raise ValueError(f"unknown OptimizationStrategy: {strat_name!r}")
     device_ids = runtime_fields.pop("device_ids", None)
     if device_ids is not None:
         from pypto.ir.distributed_compiled_program import DistributedConfig
 
-        runtime_fields["distributed_config"] = DistributedConfig(device_ids=device_ids)
+        dist_kwargs: dict[str, Any] = {"device_ids": device_ids}
+        if "aicpu_thread_num" in effective_tuning and effective_tuning["aicpu_thread_num"] is not None:
+            dist_kwargs["aicpu_thread_num"] = effective_tuning["aicpu_thread_num"]
+        if "num_sub_workers" in effective_tuning:
+            dist_kwargs["num_sub_workers"] = effective_tuning["num_sub_workers"]
+        if "runtime" in effective_tuning:
+            dist_kwargs["runtime"] = effective_tuning["runtime"]
+        runtime_fields["distributed_config"] = DistributedConfig(**dist_kwargs)
         runtime_fields["device_id"] = device_ids[0]
     from pypto.pypto_core.passes import MemoryPlanner
 
@@ -544,6 +567,7 @@ def environment(
     from pypto.runtime import RunConfig
 
     runtime = RunConfig(**runtime_fields)
+    runtime._ptobench_fullstack_tuning = fullstack
     runtime._ptobench_tuning_record = tuning_policy.check_projection(runtime, effective_tuning, case)
     return updates, runtime
 
