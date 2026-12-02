@@ -107,13 +107,22 @@ def lock_ir(
     if not copied:
         raise ValueError(f'no readable IR files found in {src}')
     manifest = build_manifest(artifact_dir)
-    common.write_json(override_root / 'ir_manifest.json', manifest)
+    manifest_path = override_root / 'ir_manifest.json'
+    common.write_json(manifest_path, manifest)
+    try:
+        os.chmod(manifest_path, 0o660)
+    except OSError:
+        pass
 
     if update_tuning:
         tuning_path = cand_dir / 'tuning.json'
         current = common.read_json(tuning_path) if tuning_path.is_file() else {}
         current['ir_override'] = {'enabled': True, 'mode': mode, 'force_ptoas': False}
         common.write_json(tuning_path, current)
+        try:
+            os.chmod(tuning_path, 0o660)
+        except OSError:
+            pass
     return {'artifact_dir': str(artifact_dir), 'file_count': len(copied), 'manifest': manifest}
 
 

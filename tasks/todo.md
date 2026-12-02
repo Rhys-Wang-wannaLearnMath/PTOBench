@@ -225,14 +225,14 @@ All Python commands MUST use `/data1/home/ziruiwang/pypto-lib/.venv-official/bin
 **Description:** Update `evaluator/isolation.py` and `evaluator/pi_shell_wrapper.py` to mount curated, read-only clean toolchain source subtrees at `/ptobench/toolchain_src/{pypto_python,pypto_cpp,pypto_build,pto_isa,simpler}` plus read-only CPU compiler binaries (`ptoas`, `ccec`, `ld.lld`, `aarch64-target-linux-gnu-g++`, `miniforge_root/lib`) in both `agent_command` and `pi_shell_wrapper.py` (`ptobench-shell`), while strictly excluding NPU `/dev/davinci*` in the Agent Sandbox and masking/omitting `sealed_assets/*/fixtures/*/out`, other Cases, `.git`, `pypto-official/{examples,tests,benchmarks,docs,scripts}`, `pto-isa/{kernels,demos,tests}`, and `simpler_setup/goldens`.
 
 **Acceptance criteria:**
-- [ ] Inside the Agent Bubblewrap sandbox (`ptobench-shell`), `ptoas --version`, `ccec --version`, and reading `/ptobench/toolchain_src/...` succeed, while `/dev/davinci*` is absent (`ls /dev/davinci*` fails).
-- [ ] Automated sandbox leak audit confirms zero visibility of `sealed_assets`, other `cases/*`, `.git`, `modes/*/.env*`, `pypto-official/{examples,tests,benchmarks,docs}`, `pto-isa/{kernels,tests,demos}`, and `simpler_setup/goldens` inside both Agent and Eval Worker sandboxes.
-- [ ] `isolation.check_available()` and existing filesystem isolation unit tests pass.
+- [x] Inside the Agent Bubblewrap sandbox (`ptobench-shell`), `ptoas --version`, `ccec --version`, and reading `/ptobench/toolchain_src/...` succeed, while `/dev/davinci*` is absent (`ls /dev/davinci*` fails).
+- [x] Automated sandbox leak audit confirms zero visibility of `sealed_assets`, other `cases/*`, `.git`, `modes/*/.env*`, `pypto-official/{examples,tests,benchmarks,docs}`, `pto-isa/{kernels,tests,demos}`, and `simpler_setup/goldens` inside both Agent and Eval Worker sandboxes.
+- [x] `isolation.check_available()` and existing filesystem isolation unit tests pass.
 
 **Verification:**
-- [ ] Tests pass: `PYTHONPATH=.:evaluator:evaluator/tests /data1/home/ziruiwang/pypto-lib/.venv-official/bin/python -m unittest evaluator/tests/test_sandbox_leak_audit.py -v`
-- [ ] Build succeeds: `PYTHONPATH=.:evaluator:evaluator/tests /data1/home/ziruiwang/pypto-lib/.venv-official/bin/python -m py_compile evaluator/isolation.py evaluator/pi_shell_wrapper.py`
-- [ ] Manual check: Inspect generated `filesystem_isolation.json` manifest to verify every mount is minimal and read-only except `workspaces` and `agent-sessions`.
+- [x] Tests pass: `PYTHONPATH=.:evaluator:evaluator/tests /data1/home/ziruiwang/pypto-lib/.venv-official/bin/python -m unittest evaluator/tests/test_sandbox_leak_audit.py -v`
+- [x] Build succeeds: `PYTHONPATH=.:evaluator:evaluator/tests /data1/home/ziruiwang/pypto-lib/.venv-official/bin/python -m py_compile evaluator/isolation.py evaluator/pi_shell_wrapper.py`
+- [x] Manual check: Inspect generated `filesystem_isolation.json` manifest to verify every mount is minimal and read-only except `workspaces` and `agent-sessions`.
 
 **Dependencies:** Task 7
 
@@ -253,14 +253,14 @@ All Python commands MUST use `/data1/home/ziruiwang/pypto-lib/.venv-official/bin
 **Description:** Create `evaluator/ptobench_toolchain.py` and mount it at `/ptobench/ptobench-toolchain` on `PATH` inside the Agent Sandbox (`isolation.py`). Subcommands: `status` (shows active overlays, IR override state, and `tuning.json` summary), `checkout <layer> <rel_path>` (copies clean upstream file(s) from `/ptobench/toolchain_src/<layer>` into `candidate/toolchain/<layer>/`), `diff [<layer>]` (shows unified diff vs `/ptobench/toolchain_src/`), `compile .` (runs 0-budget CPU-only `ir.compile` + `ptoas` + `ccec` check into `.toolchain_build/ir_preview/`), `lock-ir .` (populates `candidate/ir_override/artifact/` + `ir_manifest.json` from `.benchmark_outputs/latest_ir/` or `.toolchain_build/ir_preview/`), and `build <simpler|pypto-core> .` (runs local incremental C++ build into `.toolchain_build/`).
 
 **Acceptance criteria:**
-- [ ] `ptobench-toolchain compile .` compiles both `@pl.jit` (L2/L3) and `@pl.program` Candidates into `.toolchain_build/ir_preview/` inside the Agent Sandbox with `0` hardware-action budget consumed.
-- [ ] `ptobench-toolchain checkout` rejects path traversal (`..`), symlinks, or unknown layers, and `ptobench-toolchain build simpler .` achieves `< 3.5s` incremental rebuilds on a 1-file edit.
-- [ ] `ptobench-toolchain lock-ir .` produces a ready-to-edit `candidate/ir_override/artifact/` + `ir_manifest.json` that immediately passes `ptobench evaluate .`.
+- [x] `ptobench-toolchain compile .` compiles both `@pl.jit` (L2/L3) and `@pl.program` Candidates into `.toolchain_build/ir_preview/` inside the Agent Sandbox with `0` hardware-action budget consumed.
+- [x] `ptobench-toolchain checkout` rejects path traversal (`..`), symlinks, or unknown layers, and `ptobench-toolchain build simpler .` achieves `< 3.5s` incremental rebuilds on a 1-file edit.
+- [x] `ptobench-toolchain lock-ir .` produces a ready-to-edit `candidate/ir_override/artifact/` + `ir_manifest.json` that immediately passes `ptobench evaluate .`.
 
 **Verification:**
-- [ ] Tests pass: `PYTHONPATH=.:evaluator:evaluator/tests /data1/home/ziruiwang/pypto-lib/.venv-official/bin/python -m unittest evaluator/tests/test_ptobench_toolchain_cli.py -v`
-- [ ] Build succeeds: `PYTHONPATH=.:evaluator:evaluator/tests /data1/home/ziruiwang/pypto-lib/.venv-official/bin/python -m py_compile evaluator/ptobench_toolchain.py evaluator/isolation.py`
-- [ ] Manual check: Run `ptobench-toolchain --help`, `compile .`, `lock-ir .`, `checkout pto-isa include/pto/npu/a2a3/TAdd.hpp`, and `diff` inside a sandboxed test workspace.
+- [x] Tests pass: `PYTHONPATH=.:evaluator:evaluator/tests /data1/home/ziruiwang/pypto-lib/.venv-official/bin/python -m unittest evaluator/tests/test_ptobench_toolchain_cli.py -v`
+- [x] Build succeeds: `PYTHONPATH=.:evaluator:evaluator/tests /data1/home/ziruiwang/pypto-lib/.venv-official/bin/python -m py_compile evaluator/ptobench_toolchain.py evaluator/isolation.py`
+- [x] Manual check: Run `ptobench-toolchain --help`, `compile .`, `lock-ir .`, `checkout pto-isa include/pto/npu/a2a3/TAdd.hpp`, and `diff` inside a sandboxed test workspace.
 
 **Dependencies:** Task 7, Task 8
 
@@ -281,14 +281,14 @@ All Python commands MUST use `/data1/home/ziruiwang/pypto-lib/.venv-official/bin
 **Description:** Update `evaluator/workspace.py` to: (1) add `.toolchain_build` to `CANDIDATE_EXCLUDES` (preventing local build caches from entering `candidate/` manifests/snapshots even if placed under `candidate/`), (2) write `.benchmark_context/TOOLCHAIN_GUIDE.md` (`~120` lines) with concise recipes for `tuning.json` v2 switches, `.pto`/`.cce` IR overrides, sparse `toolchain/` overlays, and 0-budget `ptobench-toolchain compile/build`, and (3) add a concise full-stack pointer in `.benchmark_context/README.md` and `modes/basic/prompt.py` (keeping `basic` strictly free of Wiki/Perfetto/PTOAnalyzer knowledge).
 
 **Acceptance criteria:**
-- [ ] Newly created and forked workspaces contain read-only `.benchmark_context/TOOLCHAIN_GUIDE.md` (`<= 160` lines) and zero extra files in `candidate/` beyond the seed + `tuning.json`.
-- [ ] `.toolchain_build` is excluded from `workspace.source_manifest()` and `copy_candidate_tree()`.
-- [ ] `modes/basic/prompt.py` informs the Agent of `TOOLCHAIN_GUIDE.md` and `ptobench-toolchain` in `<= 3` concise sentences without altering budget rules or injecting external domain knowledge.
+- [x] Newly created and forked workspaces contain read-only `.benchmark_context/TOOLCHAIN_GUIDE.md` (`<= 160` lines) and zero extra files in `candidate/` beyond the seed + `tuning.json`.
+- [x] `.toolchain_build` is excluded from `workspace.source_manifest()` and `copy_candidate_tree()`.
+- [x] `modes/basic/prompt.py` informs the Agent of `TOOLCHAIN_GUIDE.md` and `ptobench-toolchain` in `<= 3` concise sentences without altering budget rules or injecting external domain knowledge.
 
 **Verification:**
-- [ ] Tests pass: `PYTHONPATH=.:evaluator:evaluator/tests /data1/home/ziruiwang/pypto-lib/.venv-official/bin/python -m unittest discover -s evaluator/tests -p "test_*workspace*.py" -v`
-- [ ] Build succeeds: `PYTHONPATH=.:evaluator:evaluator/tests /data1/home/ziruiwang/pypto-lib/.venv-official/bin/python -m py_compile evaluator/workspace.py modes/basic/prompt.py`
-- [ ] Manual check: Initialize a session workspace for `deepseek_v4.moe_combine_pro` and inspect `.benchmark_context/README.md`, `.benchmark_context/TOOLCHAIN_GUIDE.md`, and `prompt.txt`.
+- [x] Tests pass: `PYTHONPATH=.:evaluator:evaluator/tests /data1/home/ziruiwang/pypto-lib/.venv-official/bin/python -m unittest discover -s evaluator/tests -p "test_*workspace*.py" -v`
+- [x] Build succeeds: `PYTHONPATH=.:evaluator:evaluator/tests /data1/home/ziruiwang/pypto-lib/.venv-official/bin/python -m py_compile evaluator/workspace.py modes/basic/prompt.py`
+- [x] Manual check: Initialize a session workspace for `deepseek_v4.moe_combine_pro` and inspect `.benchmark_context/README.md`, `.benchmark_context/TOOLCHAIN_GUIDE.md`, and `prompt.txt`.
 
 **Dependencies:** Task 8, Task 9
 
@@ -304,9 +304,9 @@ All Python commands MUST use `/data1/home/ziruiwang/pypto-lib/.venv-official/bin
 ---
 
 ## Checkpoint 3: After Tasks 8–10 (Sandbox Cleanliness & Agent Ergonomics)
-- [ ] Full `evaluator/tests/` unit test suite passes (`0` failures)
-- [ ] Sandbox leak audit verifies zero exposure of golden outputs, `.git`, other Cases, `.env*`, or upstream examples/tests/benchmarks
-- [ ] Agent workspace starts completely clean (`candidate/candidate.py` + `candidate/tuning.json` only) with `TOOLCHAIN_GUIDE.md` and working `ptobench-toolchain` CPU compile/override commands
+- [x] Full `evaluator/tests/` unit test suite passes (`0` failures)
+- [x] Sandbox leak audit verifies zero exposure of golden outputs, `.git`, other Cases, `.env*`, or upstream examples/tests/benchmarks
+- [x] Agent workspace starts completely clean (`candidate/candidate.py` + `candidate/tuning.json` only) with `TOOLCHAIN_GUIDE.md` and working `ptobench-toolchain` CPU compile/override commands
 
 ---
 

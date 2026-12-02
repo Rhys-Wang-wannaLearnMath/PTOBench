@@ -432,10 +432,10 @@ Detailed task specifications with acceptance criteria, verification commands, fi
 - [x] **Checkpoint 2**: Full-Stack Openness & Snapshot Reproducibility Verified
 
 #### Phase 3: Clean Bubblewrap Sandbox, Toolchain CLI & High-SNR Workspace
-- [ ] Task 8: Mount leak-free `/ptobench/toolchain_src` and CPU compilers in Bubblewrap sandboxes
-- [ ] Task 9: Implement `ptobench-toolchain` CLI (`checkout`, `lock-ir`, `compile`, `build`, `status`)
-- [ ] Task 10: Add `TOOLCHAIN_GUIDE.md`, update `CANDIDATE_EXCLUDES`, and adapt `modes/basic` prompt
-- [ ] **Checkpoint 3**: Sandbox Non-Leakage & Agent CLI Ergonomics Verified
+- [x] Task 8: Mount leak-free `/ptobench/toolchain_src` and CPU compilers in Bubblewrap sandboxes
+- [x] Task 9: Implement `ptobench-toolchain` CLI (`checkout`, `lock-ir`, `compile`, `build`, `status`)
+- [x] Task 10: Add `TOOLCHAIN_GUIDE.md`, update `CANDIDATE_EXCLUDES`, and adapt `modes/basic` prompt
+- [x] **Checkpoint 3**: Sandbox Non-Leakage & Agent CLI Ergonomics Verified
 
 #### Phase 4: `opt` Branch Baseline Isolation & Resumable Runner
 - [ ] Task 11: Implement `rebuild_opt_baselines.py` and initialize `/data2/ziruiwang/ptobench/sealed_assets_opt`

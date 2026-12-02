@@ -112,6 +112,7 @@ The following files are read-only and relative to `.benchmark_context/`:
 | `reference.json` | Certified baseline latency in microseconds; no initial evaluation is required. |
 | `environment.json` | Case environment and a structured host hardware snapshot (CPU, memory and assigned accelerator specifications). NPU specifications are queried when this workspace is created; live utilization is not included. |
 | `tuning_capabilities.json` | Per-Case tuning permissions and inherited defaults. |
+| `TOOLCHAIN_GUIDE.md` | Concise recipes for 4-layer `tuning.json` v2 switches, `.pto`/`.cpp` IR overrides, sparse `candidate/toolchain/` overlays, and 0-budget `ptobench-toolchain` CPU commands. |
 | `workspace.json` | Current workspace path, entry and parent workspace. |
 | `starting_point/` | Source copy from when this workspace was created. |
 
@@ -135,8 +136,9 @@ the defaults apply.
 
 | Command | Purpose | Hardware-action budget cost | Output |
 | --- | --- | ---: | --- |
-| `ptobench evaluate .` | Check correctness and measure clean latency/speedup against the baseline. | 1 per accepted action | `.benchmark_outputs/clean/` |
+| `ptobench evaluate .` | Check correctness and measure clean latency/speedup against the baseline. | 1 per accepted action | `.benchmark_outputs/clean/` & `latest_ir/` |
 {profile_commands}| `ptobench fork .` | Copy implementation into a new registered workspace; returns its absolute path. | 0; recorded as a Session operation | New workspace |
+| `ptobench-toolchain compile .` | 0-budget offline CPU compile check (`ir.compile` + `ptoas` + `ccec`) and IR preview. | 0 | `.toolchain_build/ir_preview/` |
 
 Replace `.` with another registered workspace path, or omit it to use the current
 directory. Use a workspace root, not a subdirectory. After fork, edit and evaluate the returned workspace;
@@ -153,6 +155,110 @@ In the output directory, `latest_result.json` contains correctness, raw samples,
 speedup (higher is better) and available artifact/build paths.
 `latest_session_result.json` contains the command status, latency and budget feedback.
 Use the returned artifact/build paths to locate detailed compiler and diagnostic files.
+"""
+
+
+def _toolchain_guide(case: dict) -> str:
+    """Concise full-stack interface & workflow reference (<= 160 lines)."""
+    return f"""# Full-Stack Toolchain Guide (`{case['case_id']}`)
+
+All layers of the Ascend NPU software stack are open to optimization inside this workspace while preserving exact public I/O shapes, dtypes, and numerical correctness. Clean read-only upstream sources are mounted at `/ptobench/toolchain_src/` (`pypto_python`, `pypto_cpp`, `pto_isa`, `simpler`), and CPU compilers (`ptoas`, `ccec`, `g++`, `cmake`, `aarch64-target-linux-gnu-g++`) are on `PATH` for 0-budget offline checks.
+
+## 1. Optimization Decision Matrix
+
+| Level | Edit Location | Best Used For | Rebuild Cost |
+| :--- | :--- | :--- | :--- |
+| **L1: Algorithm / Schedule** | `candidate/{case['module']}` | Tiling, fusion, data layout, pipelining, parallel loops, collective overlap | ~5s (`ir.compile` + `ccec`) |
+| **L2: 4-Layer Flags & Runtime** | `candidate/tuning.json` | PyPTO passes/memory planner, `ptoas` v0.60 flags, `ccec`/`-mllvm` codegen flags, Simpler ring/AICPU sizing | 0–5s |
+| **L3: Generated IR Override** | `candidate/ir_override/artifact/` | Hand-tuning `.pto` MLIR, `.cpp` AICore/AIV CCE kernels, or C++ orchestration | 2–5s |
+| **L4: Toolchain Source Overlay** | `candidate/toolchain/<layer>/` | Editing PyPTO Python/C++ passes, PTO-ISA headers (`include/pto/...`), or Simpler C++/Python runtime | `pypto_python`: 0s; `pto_isa`: ~2s; `simpler`: ~15s cold / ~2s incr; `pypto_cpp`: ~22s |
+
+## 2. `candidate/tuning.json` (Schema v2)
+
+Legacy flat keys (`memory_planner`, `analyze_auto_scopes_for_deps`, `ring_task_window`, `ring_heap`, `ring_dep_pool`, `aicpu_thread_num`) remain supported. You may also group options across all 4 layers:
+
+```json
+{{
+  "pypto": {{
+    "memory_planner": "PYPTO",
+    "analyze_auto_scopes_for_deps": false,
+    "enable_pypto_l0c_double_buffer": true,
+    "verification_level": "BASIC",
+    "disabled_passes": []
+  }},
+  "ptoas_flags": ["--enable-insert-sync", "--enable-memory-reuse"],
+  "ccec_flags": ["-O3"],
+  "ccec_aic_flags": [],
+  "ccec_aiv_flags": [],
+  "orch_cxx_flags": ["-O3"],
+  "simpler": {{
+    "ring_task_window": 16384,
+    "aicpu_thread_num": 4,
+    "num_sub_workers": 1,
+    "reset_persistent_windows": true
+  }},
+  "ir_override": {{
+    "enabled": false,
+    "mode": "artifact",
+    "force_ptoas": false
+  }}
+}}
+```
+
+Notes:
+- `ptoas_flags`: if you pass an alternative sync flag (e.g. `--enable-graph-sync-solver`), PTOBench automatically strips the default `--enable-insert-sync` to prevent flag conflicts. Run `ptoas --help` to inspect all flags.
+- `ccec_*_flags` / `orch_cxx_flags`: safe optimization and `-mllvm` flags are allowed; file-output/include/plugin injection flags (`-o`, `-I`, `-L`, `-fplugin`) are rejected.
+- `simpler.aicpu_thread_num` (`0` or `2..16`) and `num_sub_workers` (`0..16`) apply to both single-card (L2) and multi-card distributed (L3) cases.
+
+## 3. Inspecting & Hand-Editing `.pto` / `.cpp` IR (`ir_override`)
+
+After any `ptobench evaluate .`, readable IR (`ptoas/*.pto`, `kernels/{{aic,aiv}}/*.cpp`, `orchestration/*.cpp`, `kernel_config.py`) is mirrored read-only to `.benchmark_outputs/latest_ir/`. You can also generate IR at **0 hardware budget** with `ptobench-toolchain compile .`.
+
+Workflow:
+```bash
+# 1. Lock readable IR into candidate/ir_override/artifact/ + SHA-256 ir_manifest.json (and enable in tuning.json)
+ptobench-toolchain lock-ir .
+
+# 2. Edit either:
+#    - candidate/ir_override/artifact/ptoas/*.pto  -> automatically re-runs ptoas and splices into kernels/*.cpp
+#    - candidate/ir_override/artifact/kernels/*/*.cpp or orchestration/*.cpp -> compiles directly with ccec/g++
+#    (SHA-256 tracking distinguishes edited .pto vs edited .cpp reliably across snapshots.)
+
+# 3. Verify compilation on CPU at 0 hardware budget before spending an NPU evaluation
+ptobench-toolchain compile .
+ptobench evaluate .
+```
+
+To return to normal `candidate.py` compilation, set `"ir_override": {{"enabled": false}}` in `candidate/tuning.json`.
+
+## 4. Sparse Toolchain Source Overlays (`candidate/toolchain/`)
+
+Keep `candidate/toolchain/` sparse (only files you modify; unmodified files are inherited automatically and `0` files means `0.00s` overhead).
+
+```bash
+# Inspect clean upstream sources (read-only)
+ls /ptobench/toolchain_src/
+
+# Copy a file into candidate/toolchain/<layer>/ for editing
+# Layers: pypto_python | pypto_cpp (pypto-core) | pto_isa (pto-isa) | simpler
+ptobench-toolchain checkout pto-isa include/pto/npu/a2a3/TAdd.hpp .
+ptobench-toolchain checkout simpler src/a2a3/runtime/tensormap_and_ringbuffer/runtime/scheduler/scheduler_dispatch.cpp .
+
+# Check diffs and status at any time
+ptobench-toolchain diff .
+ptobench-toolchain status .
+
+# Local incremental C++ build check at 0 hardware budget (stored in .toolchain_build/, excluded from snapshots)
+ptobench-toolchain build simpler .
+ptobench-toolchain build pypto-core .
+
+# Full CPU compile check (ir.compile + ptoas + ccec) at 0 hardware budget
+ptobench-toolchain compile .
+```
+
+## 5. Measurement Contract Reminder
+
+Official `evaluate` timing is measured externally by a trusted CANN runtime referee on real NPU hardware with pre-staged HBM buffers, pre-round output buffer poisoning, and secret-round + final-round numerical validation. Latency only improves when genuine on-device execution becomes faster while producing bit-accurate / tolerance-compliant outputs every round.
 """
 
 
@@ -174,7 +280,7 @@ def _ensure_tuning(destination: Path, case: dict | None = None) -> None:
 
 
 CANDIDATE_EXCLUDES = frozenset({
-    ".benchmark_context", ".benchmark_outputs", ".git", ".gitkeep", ".pytest_cache", "__pycache__",
+    ".benchmark_context", ".benchmark_outputs", ".git", ".gitkeep", ".pytest_cache", ".toolchain_build", "__pycache__",
 })
 
 
@@ -409,6 +515,7 @@ def write_context(case_dir: Path, sealed: Path, case: dict, destination: Path,
     file_tree.atomic_bytes(metadata / "README.md", _readme(
         case, enabled_profiles, profile_strategy=profile_strategy,
         capabilities=capabilities).encode("utf-8"))
+    file_tree.atomic_bytes(metadata / "TOOLCHAIN_GUIDE.md", _toolchain_guide(case).encode("utf-8"))
     _readonly(metadata)
 
 

@@ -29,6 +29,8 @@ _EMPTY_RUNTIME = tempfile.TemporaryDirectory(prefix='ptobench-empty-')
 Path(_EMPTY_RUNTIME.name).chmod(0o711)
 (Path(_EMPTY_RUNTIME.name) / 'include').mkdir()
 (Path(_EMPTY_RUNTIME.name) / 'pkg_inc').mkdir()
+_EMPTY_MASK = Path(_EMPTY_RUNTIME.name) / '_empty_mask'
+_EMPTY_MASK.mkdir(mode=0o755)
 (Path(_EMPTY_RUNTIME.name) / 'passwd').write_text(
     f'ptobench:x:{os.getuid()}:{os.getgid()}:PTOBench:/home/ptobench:/bin/bash\n')
 (Path(_EMPTY_RUNTIME.name) / 'group').write_text(f'ptobench:x:{os.getgid()}:\n')
@@ -79,6 +81,8 @@ def clean_environment(environment=None, *, agent=False):
 def agent_environment(environment):
     """Pass only runtime settings the interactive Agent process needs."""
     names = {'PATH', 'LANG', 'LC_ALL', 'TZ', 'TERM', 'LD_LIBRARY_PATH',
+             'PTOAS_ROOT', 'CANN_ROOT', 'ASCEND_HOME_PATH', 'ASCEND_TOOLKIT_HOME',
+             'ASCEND_OPP_PATH', 'ASCEND_AICPU_PATH',
              'PI_CODING_AGENT_DIR', 'CODEX_HOME', 'PTOBENCH_RPC_SOCKET',
              'PTOBENCH_PI_TOOLS_DIR',
              'PTOBENCH_CANNBOT_SOCKET', 'PTOBENCH_CANNBOT_ALLOW_TASK',
@@ -141,6 +145,49 @@ def _sandbox_mount_path(view, host_path):
     raise RuntimeError('Candidate is not covered by a writable Agent mount')
 
 
+def install_toolchain_cli(cli_directory):
+    """Install Broker-owned read-only offline ptobench-toolchain CLI and safe helper modules."""
+    import grp
+    share_gid = grp.getgrnam('ptobench-share').gr_gid
+    cli_directory = Path(cli_directory)
+    cli_directory.mkdir(parents=True, exist_ok=True, mode=0o750)
+    _agent_shared_directory(cli_directory, mode=0o750, group_id=share_gid)
+    eval_dir = Path(__file__).resolve().parent
+    helper_files = (
+        'common.py', 'tuning.py', 'tuning_policies.json', 'ir_override.py',
+        'fullstack_hooks.py', 'toolchain_builder.py', 'file_tree.py', 'timing_policy.py',
+    )
+    for fname in helper_files:
+        src = eval_dir / fname
+        if not src.is_file():
+            continue
+        target = cli_directory / fname
+        tmp = cli_directory / f'.{fname}.{uuid.uuid4().hex}'
+        try:
+            shutil.copyfile(src, tmp)
+            os.chown(tmp, -1, share_gid)
+            tmp.chmod(0o440)
+            os.replace(tmp, target)
+        finally:
+            tmp.unlink(missing_ok=True)
+    cli_src = eval_dir / 'ptobench_toolchain.py'
+    cli_target = cli_directory / 'ptobench-toolchain'
+    if cli_src.is_file():
+        body = cli_src.read_text(encoding='utf-8')
+        if body.startswith('#!'):
+            _, _, rest = body.partition('\n')
+            body = f'#!{sys.executable}\n{rest}'
+        tmp = cli_directory / f'.ptobench-toolchain.{uuid.uuid4().hex}'
+        try:
+            tmp.write_text(body, encoding='utf-8')
+            os.chown(tmp, -1, share_gid)
+            tmp.chmod(0o550)
+            os.replace(tmp, cli_target)
+        finally:
+            tmp.unlink(missing_ok=True)
+    return cli_target
+
+
 def install_pi_private_tools(config_directory, tools_directory, workspace_root):
     """Install Broker-owned Pi configuration and its read-only trusted tools."""
     import grp
@@ -194,6 +241,7 @@ def agent_command(command, *, cwd, environment, workspace, session_root,
     if pi_tool_extension is not None and not is_pi:
         raise RuntimeError('Pi Tool extension and socket are only available to Pi Agents')
     view.native_agent(command=command, environment=environment, is_pi=is_pi)
+    toolchain_env = view.agent_toolchain()
     workspace_root = Path(session_root) / 'workspaces'
     workspace_root_metadata = workspace_root.lstat()
     if not stat.S_ISDIR(workspace_root_metadata.st_mode):
@@ -219,6 +267,11 @@ def agent_command(command, *, cwd, environment, workspace, session_root,
         path.mkdir(parents=True, exist_ok=True, mode=mode)
         _agent_shared_directory(path, mode=mode, group_id=share_gid)
     install_pi_private_tools(pi_config, pi_tools, workspace_root)
+    toolchain_cli_dir = Path(session_root) / 'agent/toolchain-cli'
+    toolchain_cli_bin = install_toolchain_cli(toolchain_cli_dir)
+    view.add(toolchain_cli_dir, '/ptobench/toolchain_eval')
+    if toolchain_cli_bin.is_file():
+        view.add(toolchain_cli_bin, '/ptobench/ptobench-toolchain')
     pi_tool_extension_path = None
     pi_tool_extension_loaded = False
     pi_tool_socket_path = None
@@ -394,7 +447,21 @@ def agent_command(command, *, cwd, environment, workspace, session_root,
     cleaned['PI_CODING_AGENT_DIR'] = '/ptobench/pi-config'
     cleaned['PTOBENCH_PI_TOOLS_DIR'] = '/ptobench/pi-tools'
     cleaned['PTOBENCH_AGENT_SESSION_DIR'] = '/ptobench/agent-sessions'
-    cleaned['PATH'] = os.pathsep.join(('/ptobench', '/ptobench/runtime', '/usr/bin', '/bin'))
+    path_entries = ['/ptobench', '/ptobench/runtime']
+    for extra_bin in toolchain_env.get('path_entries', ()):
+        if extra_bin not in path_entries:
+            path_entries.append(extra_bin)
+    path_entries.extend(('/usr/bin', '/bin'))
+    cleaned['PATH'] = os.pathsep.join(path_entries)
+    for k, v in toolchain_env.get('env', {}).items():
+        cleaned[k] = v
+    if toolchain_env.get('ld_library_paths'):
+        ld_parts = list(toolchain_env['ld_library_paths'])
+        if cleaned.get('LD_LIBRARY_PATH'):
+            for item in cleaned['LD_LIBRARY_PATH'].split(os.pathsep):
+                if item and item not in ld_parts:
+                    ld_parts.append(item)
+        cleaned['LD_LIBRARY_PATH'] = os.pathsep.join(ld_parts)
     if cann_bot_socket:
         cleaned['PTOBENCH_CANNBOT_SOCKET'] = '/ptobench/cannbot.sock'
     if pi_tool_socket_path is not None:
@@ -500,6 +567,114 @@ class View:
         self.add(jiti.resolve(strict=True), '/ptobench/runtime/node_modules/jiti')
         command[0] = str(Path('/ptobench/runtime/pi') / bundle.name)
         return self
+
+    def agent_toolchain(self):
+        """Mount leak-free RO toolchain sources and CPU compilers for Agent sandbox (NEVER NPU devices)."""
+        roots = common.profile_values()
+        path_entries: list[str] = []
+        ld_library_paths: list[str] = []
+        env_updates: dict[str, str] = {}
+
+        # 1. CPU-only compilers, headers, and shared libraries (no /dev/davinci*, no /sys, no symlinks).
+        for sys_compiler_path in ('/usr/libexec/gcc', '/etc/alternatives'):
+            if Path(sys_compiler_path).is_dir():
+                self.add(sys_compiler_path, sys_compiler_path)
+        golden_dir = common.REPO_ROOT / 'golden'
+        if golden_dir.is_dir():
+            self.add(golden_dir, '/ptobench/toolchain_golden/golden')
+        for key in ('ptoas_root', 'cann_root'):
+            root = roots.get(key)
+            if not root:
+                continue
+            actual = Path(root).resolve()
+            if not actual.exists():
+                continue
+            # Mount vendor compiler SDK root RO at its canonical path so internal
+            # relative symlinks (e.g. cann/bin/ccec -> ../../tools/bisheng_compiler/bin/ccec)
+            # resolve cleanly without needing --symlink entries.
+            self.add(actual, actual)
+            if key == 'ptoas_root':
+                env_updates['PTOAS_ROOT'] = str(actual)
+                if (actual / 'bin').exists():
+                    path_entries.append(str(actual / 'bin'))
+                if (actual / 'lib').exists():
+                    ld_library_paths.append(str(actual / 'lib'))
+            elif key == 'cann_root':
+                env_updates['ASCEND_HOME_PATH'] = str(actual)
+                env_updates['ASCEND_TOOLKIT_HOME'] = str(actual)
+                env_updates['CANN_ROOT'] = str(actual)
+                if (actual / 'opp').exists():
+                    env_updates['ASCEND_OPP_PATH'] = str(actual / 'opp')
+                env_updates['ASCEND_AICPU_PATH'] = str(actual)
+                for bsub in ('bin', 'tools/hcc/bin'):
+                    if (actual / bsub).exists():
+                        path_entries.append(str(actual / bsub))
+                for lsub in ('lib64', 'runtime/lib64'):
+                    if (actual / lsub).exists():
+                        ld_library_paths.append(str(actual / lsub))
+        miniforge = roots.get('miniforge_root')
+        if miniforge:
+            mf_lib = Path(miniforge).resolve() / 'lib'
+            if mf_lib.exists():
+                self.add(mf_lib, mf_lib)
+                ld_library_paths.append(str(mf_lib))
+
+        driver = Path('/usr/local/Ascend/driver')
+        for child in ('lib64', 'include', 'version.info'):
+            if (driver / child).exists():
+                self.add(driver / child)
+        if (driver / 'lib64').exists():
+            ld_library_paths.append(str(driver / 'lib64'))
+
+        # 2. Curated read-only clean source subtrees under /ptobench/toolchain_src/
+        # Explicitly excludes upstream examples/, tests/, benchmarks/, docs/, scripts/, kernels/, demos/, goldens/, .git/.
+        site_packages = Path(sys.prefix) / f'lib/python{sys.version_info.major}.{sys.version_info.minor}/site-packages'
+        pypto_installed = site_packages / 'pypto'
+        if pypto_installed.is_dir():
+            self.add(pypto_installed, '/ptobench/toolchain_src/pypto_python')
+
+        pypto_src = Path(os.environ.get('PTOBENCH_PYPTO_SRC_ROOT', '/data1/home/ziruiwang/pypto-official-747e1e4b'))
+        if pypto_src.is_dir():
+            for rel in ('include', 'src', 'python/bindings', 'runtime/src/common',
+                        '3rdparty/msgpack-c/include', 'cmake', 'CMakeLists.txt', 'pyproject.toml'):
+                p = pypto_src / rel
+                if p.exists():
+                    self.add(p, f'/ptobench/toolchain_src/pypto_cpp/{rel}')
+            pypto_build = Path(os.environ.get('PTOBENCH_PYPTO_BUILD_ROOT', str(pypto_src / 'build')))
+            if pypto_build.is_dir():
+                for rel in ('python/bindings', '3rdparty/libbacktrace', 'compile_commands.json', 'build.ninja'):
+                    p = pypto_build / rel
+                    if p.exists():
+                        self.add(p, f'/ptobench/toolchain_src/pypto_build/{rel}')
+
+        simpler_setup_dir = site_packages / 'simpler_setup'
+        simpler_assets = simpler_setup_dir / '_assets'
+        pto_isa_dir = simpler_assets / 'build' / 'pto-isa'
+        if pto_isa_dir.is_dir():
+            for rel in ('include', 'pkg_inc'):
+                p = pto_isa_dir / rel
+                if p.is_dir():
+                    self.add(p, f'/ptobench/toolchain_src/pto_isa/{rel}')
+
+        if simpler_assets.is_dir():
+            for rel in ('src', 'cmake', 'pto_isa.pin'):
+                p = simpler_assets / rel
+                if p.exists():
+                    self.add(p, f'/ptobench/toolchain_src/simpler/{rel}')
+        if simpler_setup_dir.is_dir():
+            self.add(simpler_setup_dir, '/ptobench/toolchain_src/simpler/simpler_setup')
+            for mask_sub in ('goldens', '_assets'):
+                if (simpler_setup_dir / mask_sub).exists():
+                    self.add(_EMPTY_MASK, f'/ptobench/toolchain_src/simpler/simpler_setup/{mask_sub}')
+        simpler_pkg_dir = site_packages / 'simpler'
+        if simpler_pkg_dir.is_dir():
+            self.add(simpler_pkg_dir, '/ptobench/toolchain_src/simpler/simpler')
+
+        return {
+            'path_entries': path_entries,
+            'ld_library_paths': ld_library_paths,
+            'env': env_updates,
+        }
 
     def toolchain(self, profile, runtime, *, devices=None):
         roots = common.profile_values()
