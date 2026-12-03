@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "edition": "local_corrected_english_input",
-  "date": "2026-10-07",
+  "date": "2026-12-03",
   "language": "en",
   "base_path": ".",
   "scope": "Documentation source input; action/environment/leakage filtering still required before Agent publication.",
@@ -1709,10 +1709,381 @@
       "source_snapshot_path": "Corpus_Archive/20261007_input_cleanup/before/03_npu_910b/en/tiling_headers.md"
     },
     {
+      "path": "04_simpler/aicore-kernel-programming.md",
+      "kind": "technical_document",
+      "bytes": 26516,
+      "sha256": "2711724c3eb18b2409bdb487ac303c919e25579d5cbedefaa300105ab5031ab8",
+      "source_url": "https://www.pypto.ai/simpler/aicore-kernel-programming/"
+    },
+    {
+      "path": "04_simpler/aicore-task-progress.md",
+      "kind": "technical_document",
+      "bytes": 6044,
+      "sha256": "6be969368e019c8d8f3afa3248c15c96bc93957c90c82af7671495b740913bb6",
+      "source_url": "https://www.pypto.ai/simpler/aicore-kernel-programming/task-progress/"
+    },
+    {
+      "path": "04_simpler/aicpu-kernel-launch-mechanisms.md",
+      "kind": "technical_document",
+      "bytes": 20574,
+      "sha256": "93c923b5239b41f45fb8054e9b049e715c04a29f9de5c56af33f94de79450194",
+      "source_url": "https://www.pypto.ai/simpler/aicpu-kernel-launch-mechanisms/"
+    },
+    {
+      "path": "04_simpler/buffer-abi.md",
+      "kind": "technical_document",
+      "bytes": 39617,
+      "sha256": "6e86413273ecfbea95771852201281cc94e6170b903e1a43905f9b7708fcc7d6",
+      "source_url": "https://www.pypto.ai/simpler/buffer-abi/"
+    },
+    {
+      "path": "04_simpler/callable-identity-registration.md",
+      "kind": "technical_document",
+      "bytes": 32653,
+      "sha256": "5846d3e4d1e07711f343139c0427c1bf75599b1f9a90e3e63dd255e81dd07c64",
+      "source_url": "https://www.pypto.ai/simpler/callable-identity-registration/"
+    },
+    {
+      "path": "04_simpler/chip-level-arch.md",
+      "kind": "technical_document",
+      "bytes": 13248,
+      "sha256": "5bfb7dacd0ca5c6ab70b02cf0e49937665bc21952dd4953a16358af1ab8d6ae4",
+      "source_url": "https://www.pypto.ai/simpler/chip-level-arch/"
+    },
+    {
+      "path": "04_simpler/comm-domain.md",
+      "kind": "technical_document",
+      "bytes": 65581,
+      "sha256": "32159a949c95a5487d75825ee844f9baf906e74629b6a57ea2657c54449d0af9",
+      "source_url": "https://www.pypto.ai/simpler/comm-domain/"
+    },
+    {
+      "path": "04_simpler/dfx/args-dump.md",
+      "kind": "technical_document",
+      "bytes": 55030,
+      "sha256": "c388b0fe4fb5baa99832994d8772ae2e2c200f0207c4c3bd1af4287ae3b01f99",
+      "source_url": "https://www.pypto.ai/simpler/dfx/args-dump/"
+    },
+    {
+      "path": "04_simpler/dfx/backpressure-design.md",
+      "kind": "technical_document",
+      "bytes": 10861,
+      "sha256": "cdf718f70bbc9d93b33fd4e9e43ec992cdb493cb825cb82d22648ab2f0f835e4",
+      "source_url": "https://www.pypto.ai/simpler/dfx/backpressure-design/"
+    },
+    {
+      "path": "04_simpler/dfx/chip-swimlane-profiling.md",
+      "kind": "technical_document",
+      "bytes": 102210,
+      "sha256": "b23db7611d5a8e342523bc1e2aa757090ee809fc1585fd2e68e2d9cff2ac096a",
+      "source_url": "https://www.pypto.ai/simpler/dfx/chip-swimlane-profiling/"
+    },
+    {
+      "path": "04_simpler/dfx/core-swimlane-profiling.md",
+      "kind": "technical_document",
+      "bytes": 44104,
+      "sha256": "aabef60d5298b06a5f26e8c5d35e466281fa4d7167d83472799f8598d7896d89",
+      "source_url": "https://www.pypto.ai/simpler/dfx/core-swimlane-profiling/"
+    },
+    {
+      "path": "04_simpler/dfx/dep-gen.md",
+      "kind": "technical_document",
+      "bytes": 37061,
+      "sha256": "2fbefc1f31f7c445ae0cd2a926e46d06946d32c79f60a4291b4056cc637dc5e4",
+      "source_url": "https://www.pypto.ai/simpler/dfx/dep-gen/"
+    },
+    {
+      "path": "04_simpler/dfx/device-phases.md",
+      "kind": "technical_document",
+      "bytes": 17228,
+      "sha256": "62e495c8dcfe11366b2b1262e88bbe59bf358a6586a175cbcb7abcc4f1714a6c",
+      "source_url": "https://www.pypto.ai/simpler/dfx/device-phases/"
+    },
+    {
+      "path": "04_simpler/dfx/hbg-bind-phases.md",
+      "kind": "technical_document",
+      "bytes": 37642,
+      "sha256": "62fc6088cf252a9bd873342cff8e23544c988e56a677371506fae7f1174852c9",
+      "source_url": "https://www.pypto.ai/simpler/dfx/hbg-bind-phases/"
+    },
+    {
+      "path": "04_simpler/dfx/host-trace.md",
+      "kind": "technical_document",
+      "bytes": 45999,
+      "sha256": "b93da689b6a83e12128453179454eb52884e15c547eadf33dc2760a18c59fea2",
+      "source_url": "https://www.pypto.ai/simpler/dfx/host-trace/"
+    },
+    {
+      "path": "04_simpler/dfx/l2-timing.md",
+      "kind": "technical_document",
+      "bytes": 9482,
+      "sha256": "a1f7d4f042b8b588fecb15bf66a7de4bdff8182aa3ed73f495483a56087dfed7",
+      "source_url": "https://www.pypto.ai/simpler/dfx/l2-timing/"
+    },
+    {
+      "path": "04_simpler/dfx/pmu-profiling.md",
+      "kind": "technical_document",
+      "bytes": 54768,
+      "sha256": "4ffd58d7b6b24b2ada656a26e93cba6581455f656a061fe56e1f84382df793d3",
+      "source_url": "https://www.pypto.ai/simpler/dfx/pmu-profiling/"
+    },
+    {
+      "path": "04_simpler/dfx/profiling-config-naming.md",
+      "kind": "technical_document",
+      "bytes": 8706,
+      "sha256": "cffd13f85b801dc2b88c5c00074f37dbb64ff63d025740598979c76843580898",
+      "source_url": "https://www.pypto.ai/simpler/dfx/profiling-config-naming/"
+    },
+    {
+      "path": "04_simpler/dfx/profiling-framework.md",
+      "kind": "technical_document",
+      "bytes": 37414,
+      "sha256": "0ecfb32e160b1c2f0ff998949891d048bf6f021c3906d3c952321cfad8f08f16",
+      "source_url": "https://www.pypto.ai/simpler/dfx/profiling-framework/"
+    },
+    {
+      "path": "04_simpler/dfx/profiling-name-map.md",
+      "kind": "technical_document",
+      "bytes": 6686,
+      "sha256": "e62c51b4b2cf7a501d0e45d998e811812c9192d7610b1b55837aab8cfb04a26f",
+      "source_url": "https://www.pypto.ai/simpler/dfx/profiling-name-map/"
+    },
+    {
+      "path": "04_simpler/dfx/sched-overhead-model.md",
+      "kind": "technical_document",
+      "bytes": 6418,
+      "sha256": "1dcfafed718a8bfeb9895edb1323de51f79835b811ac25ad610b0f26772593d2",
+      "source_url": "https://www.pypto.ai/simpler/dfx/sched-overhead-model/"
+    },
+    {
+      "path": "04_simpler/dfx/scope-stats.md",
+      "kind": "technical_document",
+      "bytes": 29227,
+      "sha256": "2775007376b022a17bbb2d7a28541a2ec72a19f3bc712ce4a3d38bb954db6473",
+      "source_url": "https://www.pypto.ai/simpler/dfx/scope-stats/"
+    },
+    {
+      "path": "04_simpler/directed-next-level-scheduling.md",
+      "kind": "technical_document",
+      "bytes": 3829,
+      "sha256": "2cec0dea2fc79d156177dd3ee1537bae6053b85ace81ab9fac3ae191821e2f8c",
+      "source_url": "https://www.pypto.ai/simpler/directed-next-level-scheduling/"
+    },
+    {
+      "path": "04_simpler/dynamic-linking.md",
+      "kind": "technical_document",
+      "bytes": 39525,
+      "sha256": "71c8826258692e736c984b125a93ff9f9aa18ee8613a2d5f0517d6f0950693cb",
+      "source_url": "https://www.pypto.ai/simpler/dynamic-linking/"
+    },
+    {
+      "path": "04_simpler/hardware/cache-coherency.md",
+      "kind": "technical_document",
+      "bytes": 25398,
+      "sha256": "4c707a0cd4350551214df7d9cc52fc42deaf2901e55b869ac6ecf78054ff478e",
+      "source_url": "https://www.pypto.ai/simpler/hardware/cache-coherency/"
+    },
+    {
+      "path": "04_simpler/hardware/chip-architecture.md",
+      "kind": "technical_document",
+      "bytes": 14801,
+      "sha256": "10271def0f1f22f8a0da7b649832dc06085a2db52b9130e4b60dfe0e1f1c3d68",
+      "source_url": "https://www.pypto.ai/simpler/hardware/chip-architecture/"
+    },
+    {
+      "path": "04_simpler/hardware/mmio-performance.md",
+      "kind": "technical_document",
+      "bytes": 10490,
+      "sha256": "f0e0ccb8906557e54b313b51cf386ade1340f591188b52eea7a0e5e93c3d49c1",
+      "source_url": "https://www.pypto.ai/simpler/hardware/mmio-performance/"
+    },
+    {
+      "path": "04_simpler/hbg-host-data-access.md",
+      "kind": "technical_document",
+      "bytes": 3565,
+      "sha256": "15ac5912179a2ea522ac9dab4add92c631e4c46e794f1f95dd223348503fe23e",
+      "source_url": "https://www.pypto.ai/simpler/hbg-host-data-access/"
+    },
+    {
+      "path": "04_simpler/hierarchical-level-runtime.md",
+      "kind": "technical_document",
+      "bytes": 17986,
+      "sha256": "467a2a7c8c7d51e0bb4ad955a03df0b816135d25712a9fa2cc3c0a8c1f2e96cc",
+      "source_url": "https://www.pypto.ai/simpler/hierarchical-level-runtime/"
+    },
+    {
+      "path": "04_simpler/l3-l2-message-queue.md",
+      "kind": "technical_document",
+      "bytes": 12505,
+      "sha256": "0a978a08e911eba4e7106b5ea91ebdf9516386e31f19b2cb1f7ee0d58719242d",
+      "source_url": "https://www.pypto.ai/simpler/l3-l2-message-queue/"
+    },
+    {
+      "path": "04_simpler/l3-l2-orch-comm.md",
+      "kind": "technical_document",
+      "bytes": 18928,
+      "sha256": "75cf9685dc434f90d6f4b11d5795803741bb210f475241a944440cd61102f732",
+      "source_url": "https://www.pypto.ai/simpler/l3-l2-orch-comm/"
+    },
+    {
+      "path": "04_simpler/logging.md",
+      "kind": "technical_document",
+      "bytes": 24749,
+      "sha256": "87ff8cef16ea5205f6a3999daa69a7a44d6ff7af744d2e83db327b4ab38585aa",
+      "source_url": "https://www.pypto.ai/simpler/logging/"
+    },
+    {
+      "path": "04_simpler/manual-scope.md",
+      "kind": "technical_document",
+      "bytes": 5894,
+      "sha256": "239a0c4524680f7c80ab49a05965619d827f04b9c1b086c39bd080bb1211744d",
+      "source_url": "https://www.pypto.ai/simpler/manual-scope/"
+    },
+    {
+      "path": "04_simpler/orchestrator.md",
+      "kind": "technical_document",
+      "bytes": 44839,
+      "sha256": "e2a6ec782a17dbc445c07b08d9541a0d8998d53a8d8c7bc84739ad479f6d881c",
+      "source_url": "https://www.pypto.ai/simpler/orchestrator/"
+    },
+    {
+      "path": "04_simpler/reference/api-orchestrator.md",
+      "kind": "technical_document",
+      "bytes": 12968,
+      "sha256": "949dba8a7dc1ccec560f16ae253394ac3dcf32c662aa4ad9a2e8d16578c9a66f",
+      "source_url": "https://www.pypto.ai/simpler/user/reference/api/orchestrator/"
+    },
+    {
+      "path": "04_simpler/reference/api-task-interface.md",
+      "kind": "technical_document",
+      "bytes": 26925,
+      "sha256": "678c3bb95bb6aa1d098ac49cb204d4667c18134431cff81f40f8993a2bc2b70c",
+      "source_url": "https://www.pypto.ai/simpler/user/reference/api/task_interface/"
+    },
+    {
+      "path": "04_simpler/reference/api-worker.md",
+      "kind": "technical_document",
+      "bytes": 39932,
+      "sha256": "f8d16234374993208f2ced71bd45e5c66c8e5e9a9b09c42cf2cd750b2058ec59",
+      "source_url": "https://www.pypto.ai/simpler/user/reference/api/worker/"
+    },
+    {
+      "path": "04_simpler/reference/python-api.md",
+      "kind": "technical_document",
+      "bytes": 29490,
+      "sha256": "883deedb2e37e0f5f625f2324e1776f245ff4019fdd9ddd16695846a74621980",
+      "source_url": "https://www.pypto.ai/simpler/user/reference/python-api/"
+    },
+    {
+      "path": "04_simpler/run-pipeline.md",
+      "kind": "technical_document",
+      "bytes": 10882,
+      "sha256": "46c9898c1d757cdfa97016c7e2878bb26fdc043897b3f172824bcaa2991b6e2d",
+      "source_url": "https://www.pypto.ai/simpler/run-pipeline/"
+    },
+    {
+      "path": "04_simpler/scheduler.md",
+      "kind": "technical_document",
+      "bytes": 10401,
+      "sha256": "bc885a65b4c414f07496cedd6e54e347c1fac2256e7035d6820d088ae80f05c2",
+      "source_url": "https://www.pypto.ai/simpler/scheduler/"
+    },
+    {
+      "path": "04_simpler/task-flow.md",
+      "kind": "technical_document",
+      "bytes": 55041,
+      "sha256": "cd03de37606210c26c8261eb78f2522483235eddffadf7d0becf797faa70d6ff",
+      "source_url": "https://www.pypto.ai/simpler/task-flow/"
+    },
+    {
+      "path": "04_simpler/tensormap-and-ringbuffer-a2a3.md",
+      "kind": "technical_document",
+      "bytes": 21153,
+      "sha256": "6ab702d0b7ec90c53143ba4fb311f440a97d32c25f77ecef9e15ed97f8518d1e",
+      "source_url": "https://www.pypto.ai/simpler/tensormap-and-ringbuffer-a2a3-vs-a5/"
+    },
+    {
+      "path": "04_simpler/tpush-tpop.md",
+      "kind": "technical_document",
+      "bytes": 4203,
+      "sha256": "96dd37fc804f3922a6b026071e0b2ce7a4cb28c80fadeabd57a83a1aaaf1eead",
+      "source_url": "https://www.pypto.ai/simpler/tpush-tpop/"
+    },
+    {
+      "path": "04_simpler/troubleshooting/a2a3-507899-aicpu-shared-so-fault.md",
+      "kind": "technical_document",
+      "bytes": 5548,
+      "sha256": "1591caf8ada9e61e4f33da93fe4e73d16b1c9257327df33e5ef885aef936cb45",
+      "source_url": "https://www.pypto.ai/simpler/troubleshooting/a2a3-507899-aicpu-shared-so-fault/"
+    },
+    {
+      "path": "04_simpler/troubleshooting/a2a3-scheduling-tails.md",
+      "kind": "technical_document",
+      "bytes": 7166,
+      "sha256": "171b46ddf5568bf676cf144df1313f9eb17470b823ffc222f500d8bfc0f7e896",
+      "source_url": "https://www.pypto.ai/simpler/troubleshooting/a2a3-scheduling-tails/"
+    },
+    {
+      "path": "04_simpler/troubleshooting/a2a3-worker-retirement.md",
+      "kind": "technical_document",
+      "bytes": 13976,
+      "sha256": "7b14fa3deba3eff8fb40198a1d210cd6029e946b77fcae571e9ca00ded457223",
+      "source_url": "https://www.pypto.ai/simpler/troubleshooting/a2a3-worker-retirement/"
+    },
+    {
+      "path": "04_simpler/troubleshooting/aicore-retirement-recovery.md",
+      "kind": "technical_document",
+      "bytes": 4314,
+      "sha256": "4dfe9ad37b33e440bcb5f70cafb6df95c8324ef78fe072309f1f6b4ec8f0a165",
+      "source_url": "https://www.pypto.ai/simpler/troubleshooting/aicore-retirement-recovery/"
+    },
+    {
+      "path": "04_simpler/troubleshooting/device-error-codes-aicore-fault.md",
+      "kind": "technical_document",
+      "bytes": 7332,
+      "sha256": "3aab066b928a41ae50eff9ce0d72cc328c2870f1c552b0a6b0f5e09b648ac1d1",
+      "source_url": "https://www.pypto.ai/simpler/troubleshooting/device-error-codes/aicore-fault/"
+    },
+    {
+      "path": "04_simpler/troubleshooting/device-error-codes-capacity.md",
+      "kind": "technical_document",
+      "bytes": 4708,
+      "sha256": "fdf20f087dd6a965f051e02918a4fe5820ce0666646abdc265c438f23d9fc654",
+      "source_url": "https://www.pypto.ai/simpler/troubleshooting/device-error-codes/capacity/"
+    },
+    {
+      "path": "04_simpler/troubleshooting/device-error-codes-stall.md",
+      "kind": "technical_document",
+      "bytes": 9347,
+      "sha256": "e130f0f0e887a2c78178e93a41189a811086114d7d82663879794965b9fb1f05",
+      "source_url": "https://www.pypto.ai/simpler/troubleshooting/device-error-codes/stall/"
+    },
+    {
+      "path": "04_simpler/troubleshooting/local-timeout-defaults.md",
+      "kind": "technical_document",
+      "bytes": 5194,
+      "sha256": "5d0a59e22c37d0a94407d79864e193eb7e96efee28d6918c5dc898570bf9d1a5",
+      "source_url": "https://www.pypto.ai/simpler/troubleshooting/local-timeout-defaults/"
+    },
+    {
+      "path": "04_simpler/war-anti-dependency.md",
+      "kind": "technical_document",
+      "bytes": 7133,
+      "sha256": "4410f2e56246a50a594222a2586b6bcc4f7c172a296c0e1a7418af86f2a2ae21",
+      "source_url": "https://www.pypto.ai/simpler/war-anti-dependency/"
+    },
+    {
+      "path": "04_simpler/worker-manager.md",
+      "kind": "technical_document",
+      "bytes": 30954,
+      "sha256": "8a73ea39f462c3d561bbc6f19807a6ad1e5643b7937eda30efba833617e77141",
+      "source_url": "https://www.pypto.ai/simpler/worker-manager/"
+    },
+    {
       "path": "BASELINE.md",
       "kind": "baseline",
-      "bytes": 4186,
-      "sha256": "7c43b72299b33682ded8905119a43921177c4675df3700b0211f3a27d3cfa2f4",
+      "bytes": 4670,
+      "sha256": "4dca661132515e415dbca52815d5cace6778fadb4ded80fdd57b9dd5265b9fd5",
       "source_snapshot_path": "Corpus_Archive/20261007_input_cleanup/before/BASELINE.md"
     }
   ],

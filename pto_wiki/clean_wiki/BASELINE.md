@@ -51,9 +51,16 @@ or the local visible bank mapping. Do not derive 256 KiB usable UB from those fi
 
 Agent actions are Candidate/helper changes inside a registered workspace and the
 public `ptobench evaluate`, `profile runtime`, `profile pmu`, `profile compiler`,
-and `fork` operations, subject to the current Session. Public benchmark context,
-fixed config/comparator and evaluation controls are read-only. Sealed assets are
-excluded. Tool installation does not grant permission to bypass the Bench CLI.
+and `fork` operations, subject to the current Session. In full-stack optimization
+(`opt`) sessions, workspaces may additionally inspect read-only `pto_stack_src/`
+(including `pto_stack_src/simpler`), place incremental C++ overlays under
+`candidate/toolchain/` (such as `candidate/toolchain/simpler` rebuilt via
+`ptobench-toolchain build simpler`), supply `ir_override/` artifacts, and set
+policy-permitted `tuning.json` (schema v2) compile/dispatch knobs (including
+`ring_task_window` and `aicpu_thread_num`) subject to per-Case policies. Public
+benchmark context, fixed config/comparator and evaluation controls are read-only.
+Sealed assets are excluded. Tool installation does not grant permission to bypass
+the Bench CLI.
 
 Clean evaluate is the formal correctness/performance result; profiling results
 are diagnostic. The Bench default is 5 warmup / 10 measured rounds, distinct from

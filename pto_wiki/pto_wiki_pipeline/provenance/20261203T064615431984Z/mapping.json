@@ -1,0 +1,579 @@
+{
+  "schema_version": 1,
+  "manifest_sha256": "ec513efd185ef32d78e75bfb5742b7ef83bcd02690ce4eae392bf0e292a4ac0c",
+  "topics": [
+    {
+      "id": "pypto-lib-onboarding-and-workflows",
+      "title": "PyPTO-Lib onboarding, examples, and workflow",
+      "sources": [
+        "01_pypto_lib/index.md",
+        "01_pypto_lib/get-started/index.md",
+        "01_pypto_lib/get-started/installation.md",
+        "01_pypto_lib/get-started/first-kernel.md",
+        "01_pypto_lib/examples/index.md",
+        "01_pypto_lib/examples/current-smoke.md",
+        "01_pypto_lib/pypto-coding/index.md",
+        "01_pypto_lib/pypto-coding/naming-and-comments.md",
+        "01_pypto_lib/pypto-coding/loops.md",
+        "01_pypto_lib/pypto-coding/l2-programming.md",
+        "01_pypto_lib/pypto-coding/l3-programming.md",
+        "01_pypto_lib/pypto-coding/operations.md",
+        "01_pypto_lib/pypto-coding/cce-extern-kernel.md",
+        "01_pypto_lib/run-and-validate/index.md",
+        "01_pypto_lib/run-and-validate/compile-runtime-workflow.md",
+        "01_pypto_lib/run-and-validate/golden-harness.md",
+        "01_pypto_lib/run-and-validate/save-and-replay.md",
+        "01_pypto_lib/pypto-coding/golden-and-run.md"
+      ]
+    },
+    {
+      "id": "pypto-lib-debug-tuning-and-models",
+      "title": "PyPTO-Lib debugging, tuning, and model implementations",
+      "sources": [
+        "01_pypto_lib/debug-and-tune/index.md",
+        "01_pypto_lib/debug-and-tune/debugging.md",
+        "01_pypto_lib/debug-and-tune/dependency-and-scheduling.md",
+        "01_pypto_lib/debug-and-tune/performance-tuning.md",
+        "01_pypto_lib/debug-and-tune/precision-tuning.md",
+        "01_pypto_lib/debug-and-tune/cce-incore-profiling.md",
+        "01_pypto_lib/debug-and-tune/incore-simulator-profiling.md",
+        "01_pypto_lib/debug-and-tune/cube-tile-tuning.md",
+        "01_pypto_lib/debug-and-tune/l2-prefetch.md",
+        "01_pypto_lib/debug-and-tune/ring-heap-and-scope-stats.md",
+        "01_pypto_lib/models/index.md",
+        "01_pypto_lib/models/deepseek_v4_1_flash/index.md",
+        "01_pypto_lib/models/deepseek_v4_flash_dspark/index.md",
+        "01_pypto_lib/models/deepseek_v4_flash_mtp/index.md",
+        "01_pypto_lib/models/deepseek_v4_flash_mtp/decode_optimization.md",
+        "01_pypto_lib/models/deepseek_v4_pro/index.md",
+        "01_pypto_lib/models/qwen3_14b/index.md",
+        "01_pypto_lib/models/qwen3_14b/optimization.md",
+        "01_pypto_lib/models/qwen3_14b/paged_attention_pypto.md"
+      ]
+    },
+    {
+      "id": "pypto-user-foundations",
+      "title": "PyPTO user programming foundations",
+      "sources": [
+        "02_pypto/en/index.md",
+        "02_pypto/en/user/index.md",
+        "02_pypto/en/user/00-getting_started.md",
+        "02_pypto/en/user/01-installation.md",
+        "02_pypto/en/user/02-quickstart.md",
+        "02_pypto/en/user/03-programming-model.md",
+        "02_pypto/en/user/language/index.md",
+        "02_pypto/en/user/language/00-types.md",
+        "02_pypto/en/user/language/01-functions.md",
+        "02_pypto/en/user/language/02-control-flow.md",
+        "02_pypto/en/user/language/03-memory.md",
+        "02_pypto/en/user/language/04-scopes.md",
+        "02_pypto/en/user/language/05-directives.md",
+        "02_pypto/en/user/language/06-syntax.md",
+        "02_pypto/en/user/tutorials/index.md",
+        "02_pypto/en/user/tutorials/00-elementwise.md",
+        "02_pypto/en/user/tutorials/01-reduction-softmax.md",
+        "02_pypto/en/user/tutorials/02-matmul.md",
+        "02_pypto/en/user/tutorials/03-mixed-kernel.md",
+        "02_pypto/en/user/tutorials/04-task-graph.md",
+        "02_pypto/en/user/tutorials/05-scheduling-tuning.md",
+        "02_pypto/en/user/tasks/index.md",
+        "02_pypto/en/user/tasks/00-model.md",
+        "02_pypto/en/user/tasks/01-scopes.md",
+        "02_pypto/en/user/tasks/02-submit.md",
+        "02_pypto/en/user/tasks/03-tuning.md",
+        "02_pypto/en/user/appendix/index.md",
+        "02_pypto/en/user/appendix/00-feature-matrix.md",
+        "02_pypto/en/user/appendix/01-faq.md"
+      ]
+    },
+    {
+      "id": "pypto-user-operations-execution-and-performance",
+      "title": "PyPTO operations, execution, performance, precision, and tools",
+      "sources": [
+        "02_pypto/en/api/index.md",
+        "02_pypto/en/user/ops/index.md",
+        "02_pypto/en/user/ops/00-dispatch.md",
+        "02_pypto/en/user/ops/01-catalog.md",
+        "02_pypto/en/user/execution/index.md",
+        "02_pypto/en/user/execution/00-compile.md",
+        "02_pypto/en/user/execution/01-run.md",
+        "02_pypto/en/user/performance/index.md",
+        "02_pypto/en/user/performance/00-swimlane.md",
+        "02_pypto/en/user/performance/01-task-granularity.md",
+        "02_pypto/en/user/performance/02-runtime-overhead.md",
+        "02_pypto/en/user/performance/03-dependencies.md",
+        "02_pypto/en/user/performance/04-incore.md",
+        "02_pypto/en/user/performance/05-memory.md",
+        "02_pypto/en/user/performance/06-host.md",
+        "02_pypto/en/user/precision/index.md",
+        "02_pypto/en/user/precision/00-workflow.md",
+        "02_pypto/en/user/precision/01-cases.md",
+        "02_pypto/en/user/tools/index.md",
+        "02_pypto/en/user/tools/00-debugging.md",
+        "02_pypto/en/user/tools/01-torch-codegen.md",
+        "02_pypto/en/user/tools/02-memory-map.md"
+      ]
+    },
+    {
+      "id": "pypto-distributed-programming",
+      "title": "Distributed programming and collectives",
+      "sources": [
+        "02_pypto/en/user/distributed/index.md",
+        "02_pypto/en/user/distributed/00-model.md",
+        "02_pypto/en/user/distributed/01-collectives.md",
+        "02_pypto/en/user/distributed/02-primitives.md",
+        "02_pypto/en/user/distributed/03-execution.md",
+        "02_pypto/en/user/distributed/04-debugging.md",
+        "02_pypto/en/user/distributed/05-tutorials.md",
+        "02_pypto/en/user/distributed/06-hello_rank.md",
+        "02_pypto/en/user/distributed/07-programming_model.md",
+        "02_pypto/en/user/distributed/08-window_buffer.md",
+        "02_pypto/en/user/distributed/09-barrier.md",
+        "02_pypto/en/user/distributed/10-remote_load_store.md",
+        "02_pypto/en/user/distributed/11-put_get.md",
+        "02_pypto/en/user/distributed/12-dynamic_rank_count.md",
+        "02_pypto/en/user/distributed/13-allreduce_mesh.md",
+        "02_pypto/en/user/distributed/14-allreduce_two_phase.md",
+        "02_pypto/en/user/distributed/15-allreduce_ring.md",
+        "02_pypto/en/user/distributed/16-allreduce_reveal.md",
+        "02_pypto/en/user/distributed/17-broadcast.md",
+        "02_pypto/en/user/distributed/18-allgather.md",
+        "02_pypto/en/user/distributed/19-reduce_scatter.md",
+        "02_pypto/en/user/distributed/20-all_to_all.md",
+        "02_pypto/en/user/distributed/21-putting_it_together.md",
+        "02_pypto/en/dev/distributed_ops.md",
+        "02_pypto/static_api/pypto.language.distributed.md",
+        "02_pypto/static_api/pypto.language.distributed.system.md",
+        "02_pypto/static_api/pypto.language.distributed.tensor.md"
+      ]
+    },
+    {
+      "id": "pypto-static-api",
+      "title": "Installed PyPTO API reference",
+      "sources": [
+        "02_pypto/static_api/pypto.language.array.md",
+        "02_pypto/static_api/pypto.language.md",
+        "02_pypto/static_api/pypto.language.optimizations.md",
+        "02_pypto/static_api/pypto.language.prefetch.md",
+        "02_pypto/static_api/pypto.language.system.md",
+        "02_pypto/static_api/pypto.language.tensor.md",
+        "02_pypto/static_api/pypto.language.tile.md",
+        "02_pypto/static_api/pypto.runtime.md"
+      ]
+    },
+    {
+      "id": "pypto-compiler-language-ir-and-codegen",
+      "title": "PyPTO compiler language, IR, and code generation",
+      "sources": [
+        "02_pypto/en/dev/index.md",
+        "02_pypto/en/dev/00-ecosystem.md",
+        "02_pypto/en/dev/01-compile-profiling.md",
+        "02_pypto/en/dev/02-error-handling.md",
+        "02_pypto/en/dev/03-logging.md",
+        "02_pypto/en/dev/03-runtime-dfx.md",
+        "02_pypto/en/dev/03-runtime-replay.md",
+        "02_pypto/en/dev/04-simulator-trace-cleaning.md",
+        "02_pypto/en/dev/05-runtime-ring-sizing.md",
+        "02_pypto/en/dev/06-persistent-l3.md",
+        "02_pypto/en/dev/07-ir-lower-trace.md",
+        "02_pypto/en/dev/07-memory-map.md",
+        "02_pypto/en/dev/08-artifact-identity.md",
+        "02_pypto/en/dev/08-entry-points.md",
+        "02_pypto/en/dev/backend/index.md",
+        "02_pypto/en/dev/backend/00-backend_handler.md",
+        "02_pypto/en/dev/codegen/index.md",
+        "02_pypto/en/dev/codegen/00-pto_codegen.md",
+        "02_pypto/en/dev/codegen/01-orchestration_codegen.md",
+        "02_pypto/en/dev/debug/index.md",
+        "02_pypto/en/dev/debug/00-torch_codegen.md",
+        "02_pypto/en/dev/language/index.md",
+        "02_pypto/en/dev/language/00-python_syntax.md",
+        "02_pypto/en/dev/language/01-statements.md",
+        "02_pypto/en/dev/language/02-manual_dependencies.md",
+        "02_pypto/en/dev/language/03-functions.md",
+        "02_pypto/en/dev/language/04-external-kernels.md",
+        "02_pypto/en/dev/language/05-cache-policy.md",
+        "02_pypto/en/dev/ir/index.md",
+        "02_pypto/en/dev/ir/00-overview.md",
+        "02_pypto/en/dev/ir/01-hierarchy.md",
+        "02_pypto/en/dev/ir/02-types.md",
+        "02_pypto/en/dev/ir/03-structural_comparison.md",
+        "02_pypto/en/dev/ir/04-serialization.md",
+        "02_pypto/en/dev/ir/05-operators.md",
+        "02_pypto/en/dev/ir/06-builder.md",
+        "02_pypto/en/dev/ir/07-parser.md",
+        "02_pypto/en/dev/ir/08-param-directions.md",
+        "02_pypto/en/dev/ir/09-multi_output_ops.md",
+        "02_pypto/en/dev/ptoas-op-status.md",
+        "02_pypto/en/reference/index.md",
+        "02_pypto/en/reference/pto-isa/index.md",
+        "02_pypto/en/reference/pto-isa/00-cluster_architecture.md",
+        "02_pypto/en/reference/pto-isa/01-tpush_tpop.md",
+        "02_pypto/en/reference/pto-isa/02-buffer_management.md"
+      ]
+    },
+    {
+      "id": "pypto-compiler-passes",
+      "title": "PyPTO compiler passes and verification",
+      "sources": [
+        "02_pypto/en/dev/passes/index.md",
+        "02_pypto/en/dev/passes/00-pass_manager.md",
+        "02_pypto/en/dev/passes/01-inline_functions.md",
+        "02_pypto/en/dev/passes/02-unroll_loops.md",
+        "02_pypto/en/dev/passes/03-ctrl_flow_transform.md",
+        "02_pypto/en/dev/passes/04-convert_to_ssa.md",
+        "02_pypto/en/dev/passes/05-simplify.md",
+        "02_pypto/en/dev/passes/06-flatten_call_expr.md",
+        "02_pypto/en/dev/passes/07-outline_hierarchy_scopes.md",
+        "02_pypto/en/dev/passes/08-outline_graph_scopes.md",
+        "02_pypto/en/dev/passes/09-outline_incore_scopes.md",
+        "02_pypto/en/dev/passes/10-outline_cluster_scopes.md",
+        "02_pypto/en/dev/passes/11-convert_tensor_to_tile_ops.md",
+        "02_pypto/en/dev/passes/12-optimize_orch_tensors.md",
+        "02_pypto/en/dev/passes/13-lower_composite_ops.md",
+        "02_pypto/en/dev/passes/14-flatten_tile_nd_to_2d.md",
+        "02_pypto/en/dev/passes/15-block_nz_tensor_views.md",
+        "02_pypto/en/dev/passes/16-block_mx_scale_tensor_views.md",
+        "02_pypto/en/dev/passes/17-legalize_tile_cast.md",
+        "02_pypto/en/dev/passes/18-auto_tile_matmul_l0.md",
+        "02_pypto/en/dev/passes/19-canonicalize_tile_slice.md",
+        "02_pypto/en/dev/passes/20-infer_tile_memory_space.md",
+        "02_pypto/en/dev/passes/21-insert_mx_scale_addr.md",
+        "02_pypto/en/dev/passes/22-resolve_backend_op_layouts.md",
+        "02_pypto/en/dev/passes/23-lower_auto_vector_split.md",
+        "02_pypto/en/dev/passes/24-expand_mixed_kernel.md",
+        "02_pypto/en/dev/passes/25-inject_gm_pipe_buffer.md",
+        "02_pypto/en/dev/passes/26-split_vector_kernel.md",
+        "02_pypto/en/dev/passes/27-stamp_tfree_split.md",
+        "02_pypto/en/dev/passes/28-normalize_return_order.md",
+        "02_pypto/en/dev/passes/29-skew_cross_core_pipeline.md",
+        "02_pypto/en/dev/passes/30-lower_pipeline_to_slots.md",
+        "02_pypto/en/dev/passes/31-lower_pipeline_loops.md",
+        "02_pypto/en/dev/passes/32-canonicalize_io_order.md",
+        "02_pypto/en/dev/passes/33-materialize_tensor_strides.md",
+        "02_pypto/en/dev/passes/34-init_memref.md",
+        "02_pypto/en/dev/passes/35-materialize_semantic_aliases.md",
+        "02_pypto/en/dev/passes/36-memory_reuse.md",
+        "02_pypto/en/dev/passes/37-allocate_memory_addr.md",
+        "02_pypto/en/dev/passes/38-fold_no_op_reshape.md",
+        "02_pypto/en/dev/passes/39-fuse_create_assemble_to_slice.md",
+        "02_pypto/en/dev/passes/40-lower_l2_tensor_collectives.md",
+        "02_pypto/en/dev/passes/41-derive_call_directions.md",
+        "02_pypto/en/dev/passes/42-auto_derive_task_dependencies.md",
+        "02_pypto/en/dev/passes/43-expand_manual_phase_fence.md",
+        "02_pypto/en/dev/passes/44-synthesize_allreduce_signals.md",
+        "02_pypto/en/dev/passes/45-materialize_comm_domain_scopes.md",
+        "02_pypto/en/dev/passes/46-lower_host_tensor_collectives.md",
+        "02_pypto/en/dev/passes/47-materialize_dist_tensor_ctx.md",
+        "02_pypto/en/dev/passes/48-legalize_graph_boundary.md",
+        "02_pypto/en/dev/passes/49-materialize_runtime_scopes.md",
+        "02_pypto/en/dev/passes/50-classify_iter_arg_carry.md",
+        "02_pypto/en/dev/passes/51-insert_comm_fence.md",
+        "02_pypto/en/dev/passes/52-materialize_valid_shape_symbols.md",
+        "02_pypto/en/dev/passes/91-utility_passes.md",
+        "02_pypto/en/dev/passes/92-diagnostics.md",
+        "02_pypto/en/dev/passes/99-verifier.md",
+        "02_pypto/en/dev/passes/loop-carried-dep-compression.md",
+        "02_pypto/en/dev/passes/utils.md"
+      ]
+    },
+    {
+      "id": "npu-architecture-and-synchronization",
+      "title": "Ascend NPU architecture, constraints, and synchronization",
+      "sources": [
+        "03_npu_910b/en/basic_architecture.md",
+        "03_npu_910b/en/architecture_220x.md",
+        "03_npu_910b/en/constraints_220x.md",
+        "03_npu_910b/en/bank_conflicts_220x.md",
+        "03_npu_910b/en/tiling_headers.md",
+        "03_npu_910b/en/sync_control_overview.md",
+        "03_npu_910b/en/pipe_barrier.md",
+        "03_npu_910b/en/setflag_waitflag.md",
+        "03_npu_910b/en/alloc_event_id.md",
+        "03_npu_910b/en/fetch_event_id.md",
+        "03_npu_910b/en/cross_core_setflag.md",
+        "03_npu_910b/en/cross_core_waitflag.md"
+      ]
+    },
+    {
+      "id": "npu-debugging",
+      "title": "Ascend NPU debugging and validation tools",
+      "sources": [
+        "03_npu_910b/en/debugging_overview.md",
+        "03_npu_910b/en/cpu_twin_debugging.md",
+        "03_npu_910b/en/npu_debugging.md"
+      ]
+    },
+    {
+      "id": "simpler-kernel-runtime-and-communication",
+      "title": "Simpler kernel, task, runtime, and communication internals",
+      "sources": [
+        "04_simpler/aicore-kernel-programming.md",
+        "04_simpler/aicore-task-progress.md",
+        "04_simpler/aicpu-kernel-launch-mechanisms.md",
+        "04_simpler/buffer-abi.md",
+        "04_simpler/callable-identity-registration.md",
+        "04_simpler/comm-domain.md",
+        "04_simpler/directed-next-level-scheduling.md",
+        "04_simpler/dynamic-linking.md",
+        "04_simpler/hbg-host-data-access.md",
+        "04_simpler/hierarchical-level-runtime.md",
+        "04_simpler/l3-l2-message-queue.md",
+        "04_simpler/l3-l2-orch-comm.md",
+        "04_simpler/manual-scope.md",
+        "04_simpler/orchestrator.md",
+        "04_simpler/reference/api-orchestrator.md",
+        "04_simpler/reference/api-task-interface.md",
+        "04_simpler/reference/api-worker.md",
+        "04_simpler/reference/python-api.md",
+        "04_simpler/run-pipeline.md",
+        "04_simpler/scheduler.md",
+        "04_simpler/task-flow.md",
+        "04_simpler/tensormap-and-ringbuffer-a2a3.md",
+        "04_simpler/tpush-tpop.md",
+        "04_simpler/worker-manager.md",
+        "04_simpler/war-anti-dependency.md"
+      ]
+    },
+    {
+      "id": "simpler-diagnostics-tracing-and-profiling",
+      "title": "Simpler diagnostics, tracing, and profiling",
+      "sources": [
+        "04_simpler/dfx/args-dump.md",
+        "04_simpler/dfx/backpressure-design.md",
+        "04_simpler/dfx/chip-swimlane-profiling.md",
+        "04_simpler/dfx/core-swimlane-profiling.md",
+        "04_simpler/dfx/dep-gen.md",
+        "04_simpler/dfx/device-phases.md",
+        "04_simpler/dfx/hbg-bind-phases.md",
+        "04_simpler/dfx/host-trace.md",
+        "04_simpler/dfx/l2-timing.md",
+        "04_simpler/dfx/pmu-profiling.md",
+        "04_simpler/dfx/profiling-config-naming.md",
+        "04_simpler/dfx/profiling-framework.md",
+        "04_simpler/dfx/profiling-name-map.md",
+        "04_simpler/dfx/sched-overhead-model.md",
+        "04_simpler/dfx/scope-stats.md",
+        "04_simpler/logging.md"
+      ]
+    },
+    {
+      "id": "simpler-hardware-and-troubleshooting",
+      "title": "Simpler hardware behavior and troubleshooting",
+      "sources": [
+        "04_simpler/chip-level-arch.md",
+        "04_simpler/hardware/cache-coherency.md",
+        "04_simpler/hardware/chip-architecture.md",
+        "04_simpler/hardware/mmio-performance.md",
+        "04_simpler/troubleshooting/a2a3-507899-aicpu-shared-so-fault.md",
+        "04_simpler/troubleshooting/a2a3-scheduling-tails.md",
+        "04_simpler/troubleshooting/a2a3-worker-retirement.md",
+        "04_simpler/troubleshooting/aicore-retirement-recovery.md",
+        "04_simpler/troubleshooting/device-error-codes-aicore-fault.md",
+        "04_simpler/troubleshooting/device-error-codes-capacity.md",
+        "04_simpler/troubleshooting/device-error-codes-stall.md",
+        "04_simpler/troubleshooting/local-timeout-defaults.md"
+      ]
+    },
+    {
+      "id": "environment-baseline",
+      "title": "Local environment baseline",
+      "sources": [
+        "BASELINE.md"
+      ]
+    }
+  ],
+  "duplicate_candidates": [],
+  "uncertain_overlaps": [
+    {
+      "sources": [
+        "01_pypto_lib/get-started/installation.md",
+        "02_pypto/en/user/01-installation.md"
+      ],
+      "note": "Both are installation guides for related PyPTO distributions, but they belong to different documentation trees and no clear content identity was established."
+    },
+    {
+      "sources": [
+        "01_pypto_lib/get-started/first-kernel.md",
+        "02_pypto/en/user/02-quickstart.md",
+        "02_pypto/en/user/tutorials/00-elementwise.md"
+      ],
+      "note": "These documents may present overlapping first-kernel or introductory workflows, but their local examples and distribution context differ."
+    },
+    {
+      "sources": [
+        "01_pypto_lib/pypto-coding/l2-programming.md",
+        "01_pypto_lib/pypto-coding/l3-programming.md",
+        "02_pypto/en/user/03-programming-model.md",
+        "02_pypto/en/user/language/00-types.md",
+        "02_pypto/en/user/language/01-functions.md"
+      ],
+      "note": "All describe programming abstractions or language constructs, but they are distinct guides with different scope and detail."
+    },
+    {
+      "sources": [
+        "01_pypto_lib/debug-and-tune/debugging.md",
+        "02_pypto/en/user/tools/00-debugging.md",
+        "03_npu_910b/en/debugging_overview.md",
+        "03_npu_910b/en/cpu_twin_debugging.md",
+        "03_npu_910b/en/npu_debugging.md"
+      ],
+      "note": "All concern debugging, but the first two are PyPTO-oriented while the NPU documents describe Ascend C and hardware-side tooling."
+    },
+    {
+      "sources": [
+        "01_pypto_lib/debug-and-tune/performance-tuning.md",
+        "02_pypto/en/user/performance/index.md",
+        "02_pypto/en/user/performance/00-swimlane.md",
+        "04_simpler/dfx/chip-swimlane-profiling.md",
+        "04_simpler/dfx/core-swimlane-profiling.md"
+      ],
+      "note": "These documents overlap in performance analysis terminology but address different runtimes, profiling layers, and workflows."
+    },
+    {
+      "sources": [
+        "01_pypto_lib/pypto-coding/golden-and-run.md",
+        "01_pypto_lib/run-and-validate/golden-harness.md",
+        "01_pypto_lib/run-and-validate/save-and-replay.md",
+        "02_pypto/en/dev/03-runtime-replay.md"
+      ],
+      "note": "They all discuss execution validation or replay, but their file sizes, locations, and stated roles indicate related rather than identical content."
+    },
+    {
+      "sources": [
+        "01_pypto_lib/models/qwen3_14b/paged_attention_pypto.md",
+        "02_pypto/en/user/tutorials/02-matmul.md",
+        "02_pypto/en/user/tutorials/03-mixed-kernel.md",
+        "02_pypto/en/user/tutorials/04-task-graph.md"
+      ],
+      "note": "Model implementation material may reuse the same kernel, task, or graph concepts as tutorials, but it is a case study rather than a duplicate tutorial."
+    },
+    {
+      "sources": [
+        "02_pypto/en/user/ops/01-catalog.md",
+        "02_pypto/static_api/pypto.language.md",
+        "02_pypto/static_api/pypto.language.tensor.md",
+        "02_pypto/static_api/pypto.language.tile.md"
+      ],
+      "note": "The catalog and installed API pages both enumerate operations, but one is conceptual user documentation and the others are generated or installed API references."
+    },
+    {
+      "sources": [
+        "02_pypto/en/user/distributed/01-collectives.md",
+        "02_pypto/en/user/distributed/13-allreduce_mesh.md",
+        "02_pypto/en/user/distributed/14-allreduce_two_phase.md",
+        "02_pypto/en/user/distributed/15-allreduce_ring.md",
+        "02_pypto/en/user/distributed/16-allreduce_reveal.md",
+        "02_pypto/static_api/pypto.language.distributed.md"
+      ],
+      "note": "These documents cover related collective communication APIs and algorithms, but each algorithm-specific page has a distinct implementation focus."
+    },
+    {
+      "sources": [
+        "02_pypto/en/dev/codegen/00-pto_codegen.md",
+        "02_pypto/en/dev/codegen/01-orchestration_codegen.md",
+        "02_pypto/en/user/tools/01-torch-codegen.md",
+        "02_pypto/en/dev/debug/00-torch_codegen.md"
+      ],
+      "note": "All concern code generation, but they target different compiler stages, orchestration layers, or frontend integrations."
+    },
+    {
+      "sources": [
+        "02_pypto/en/dev/passes/11-convert_tensor_to_tile_ops.md",
+        "02_pypto/en/dev/passes/18-auto_tile_matmul_l0.md",
+        "02_pypto/en/dev/passes/23-lower_auto_vector_split.md",
+        "02_pypto/en/dev/passes/24-expand_mixed_kernel.md"
+      ],
+      "note": "These compiler passes participate in related tensor-to-kernel lowering pipelines, but each is a separate pass specification."
+    },
+    {
+      "sources": [
+        "02_pypto/en/dev/passes/40-lower_l2_tensor_collectives.md",
+        "02_pypto/en/dev/passes/44-synthesize_allreduce_signals.md",
+        "02_pypto/en/dev/passes/45-materialize_comm_domain_scopes.md",
+        "02_pypto/en/dev/passes/46-lower_host_tensor_collectives.md",
+        "02_pypto/en/dev/passes/47-materialize_dist_tensor_ctx.md",
+        "02_pypto/en/dev/distributed_ops.md"
+      ],
+      "note": "The pages share distributed lowering terminology and may reference one another, but they describe separate passes or user-facing distributed operations."
+    },
+    {
+      "sources": [
+        "02_pypto/en/dev/passes/36-memory_reuse.md",
+        "02_pypto/en/dev/passes/37-allocate_memory_addr.md",
+        "02_pypto/en/dev/passes/34-init_memref.md",
+        "02_pypto/en/user/language/03-memory.md",
+        "02_pypto/en/user/tools/02-memory-map.md"
+      ],
+      "note": "These pages overlap on memory representation and allocation, but they address different compiler phases and user tooling."
+    },
+    {
+      "sources": [
+        "02_pypto/en/reference/pto-isa/01-tpush_tpop.md",
+        "04_simpler/tpush-tpop.md"
+      ],
+      "note": "The filenames and subject are closely related, but one is PTO ISA reference material and the other is Simpler runtime documentation; identity was not established."
+    },
+    {
+      "sources": [
+        "02_pypto/en/reference/pto-isa/02-buffer_management.md",
+        "04_simpler/buffer-abi.md"
+      ],
+      "note": "Both discuss buffers and their interfaces, but one documents PTO ISA buffer management and the other documents a Simpler ABI."
+    },
+    {
+      "sources": [
+        "03_npu_910b/en/basic_architecture.md",
+        "03_npu_910b/en/architecture_220x.md",
+        "04_simpler/chip-level-arch.md",
+        "04_simpler/hardware/chip-architecture.md"
+      ],
+      "note": "All describe hardware architecture at different abstraction levels and for different documentation systems."
+    },
+    {
+      "sources": [
+        "03_npu_910b/en/bank_conflicts_220x.md",
+        "03_npu_910b/en/constraints_220x.md",
+        "04_simpler/hardware/cache-coherency.md",
+        "04_simpler/hardware/mmio-performance.md"
+      ],
+      "note": "These are related hardware-performance references, but bank conflicts, constraints, cache coherency, and MMIO are distinct subjects."
+    },
+    {
+      "sources": [
+        "03_npu_910b/en/sync_control_overview.md",
+        "03_npu_910b/en/pipe_barrier.md",
+        "03_npu_910b/en/setflag_waitflag.md",
+        "03_npu_910b/en/cross_core_setflag.md",
+        "03_npu_910b/en/cross_core_waitflag.md"
+      ],
+      "note": "The API pages share synchronization concepts and examples, but each documents a different primitive or overview."
+    },
+    {
+      "sources": [
+        "04_simpler/orchestrator.md",
+        "04_simpler/reference/api-orchestrator.md",
+        "04_simpler/task-flow.md",
+        "04_simpler/scheduler.md"
+      ],
+      "note": "These pages describe adjacent runtime components and workflows, with likely terminology overlap but separate scopes."
+    },
+    {
+      "sources": [
+        "04_simpler/dfx/profiling-framework.md",
+        "04_simpler/dfx/profiling-config-naming.md",
+        "04_simpler/dfx/profiling-name-map.md",
+        "04_simpler/dfx/pmu-profiling.md"
+      ],
+      "note": "They form one profiling subsystem and may repeat definitions, but their filenames and roles indicate separate configuration, naming, framework, and PMU documentation."
+    },
+    {
+      "sources": [
+        "04_simpler/troubleshooting/a2a3-worker-retirement.md",
+        "04_simpler/troubleshooting/aicore-retirement-recovery.md",
+        "04_simpler/troubleshooting/device-error-codes-aicore-fault.md"
+      ],
+      "note": "All concern worker or AICore failure and recovery, but they address different failure modes and diagnostic paths."
+    }
+  ]
+}

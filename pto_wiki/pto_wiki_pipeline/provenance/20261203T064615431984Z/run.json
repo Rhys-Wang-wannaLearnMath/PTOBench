@@ -1,0 +1,11 @@
+{
+  "schema_version": 1,
+  "run_id": "20261203T064615431984Z",
+  "manifest_sha256": "ec513efd185ef32d78e75bfb5742b7ef83bcd02690ce4eae392bf0e292a4ac0c",
+  "input_count": 296,
+  "agent": "pi",
+  "model": "gpt-6-astra",
+  "reasoning": "high",
+  "base_url": "https://api.aixuanhub.me/v1",
+  "review_status": "pass"
+}

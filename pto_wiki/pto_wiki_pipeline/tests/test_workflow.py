@@ -39,8 +39,8 @@ class WorkflowTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             env_file = Path(directory) / ".env"
             env_file.write_text(
-                "PTO_WIKI_AGENT=codex\n"
-                "PTO_WIKI_MODEL=gpt-6.1-sol\n"
+                "PTO_WIKI_AGENT=pi\n"
+                "PTO_WIKI_MODEL=gpt-6-astra\n"
                 "PTO_WIKI_REASONING=high\n"
                 "PTO_WIKI_BASE_URL=https://api.aixuanhub.me/v1\n"
                 "PTO_WIKI_API_KEY=$(touch marker)\n",
@@ -49,6 +49,87 @@ class WorkflowTests(unittest.TestCase):
             values = read_env(env_file)
             self.assertEqual(values["PTO_WIKI_API_KEY"], "$(touch marker)")
             self.assertFalse((Path(directory) / "marker").exists())
+
+    def test_validate_settings_accepts_pi_gpt6_astra_and_valid_base_url(self):
+        settings = {
+            "PTO_WIKI_AGENT": "pi",
+            "PTO_WIKI_MODEL": "gpt-6-astra",
+            "PTO_WIKI_REASONING": "high",
+            "PTO_WIKI_BASE_URL": "https://slb-v1.api.fan/v1",
+            "PTO_WIKI_API_KEY": "secret-token",
+        }
+        with patch.object(workflow, "find_pi_binary", return_value="/usr/local/bin/pi"):
+            self.assertEqual(workflow.validate_settings(settings, require_key=True), "/usr/local/bin/pi")
+        bad_url = {**settings, "PTO_WIKI_BASE_URL": "https://user:pass@example.com/v1"}
+        with patch.object(workflow, "find_pi_binary", return_value="/usr/local/bin/pi"):
+            with self.assertRaisesRegex(WorkflowError, "PTO_WIKI_BASE_URL"):
+                workflow.validate_settings(bad_url, require_key=True)
+
+    def test_materialize_pi_config_never_writes_raw_api_key(self):
+        settings = {
+            "PTO_WIKI_AGENT": "pi",
+            "PTO_WIKI_MODEL": "gpt-6-astra",
+            "PTO_WIKI_REASONING": "high",
+            "PTO_WIKI_BASE_URL": "https://api.aixuanhub.me/v1",
+            "PTO_WIKI_API_KEY": "sk-top-secret-never-on-disk",
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            config_dir = workflow.materialize_pi_config(Path(directory), settings)
+            settings_json = json.loads((config_dir / "settings.json").read_text(encoding="utf-8"))
+            models_raw = (config_dir / "models.json").read_text(encoding="utf-8")
+            models_json = json.loads(models_raw)
+            self.assertEqual(settings_json["defaultProvider"], "pto_wiki")
+            self.assertEqual(settings_json["defaultModel"], "gpt-6-astra")
+            self.assertEqual(settings_json["defaultThinkingLevel"], "high")
+            provider = models_json["providers"]["pto_wiki"]
+            self.assertEqual(provider["api"], "openai-responses")
+            self.assertEqual(provider["apiKey"], "$PTO_WIKI_API_KEY")
+            self.assertEqual(provider["baseUrl"], "https://api.aixuanhub.me/v1")
+            model = provider["models"][0]
+            self.assertEqual(model["id"], "gpt-6-astra")
+            self.assertTrue(model["reasoning"])
+            self.assertEqual(model["contextWindow"], 400000)
+            self.assertEqual(model["compat"], {"supportsMaxOutputTokens": False})
+            self.assertNotIn("sk-top-secret-never-on-disk", models_raw)
+
+    def test_pi_command_enforces_stage_tools_and_write_guard(self):
+        settings = {
+            "PTO_WIKI_AGENT": "pi",
+            "PTO_WIKI_MODEL": "gpt-6-astra",
+            "PTO_WIKI_REASONING": "high",
+            "PTO_WIKI_BASE_URL": "https://api.aixuanhub.me/v1",
+            "PTO_WIKI_API_KEY": "secret",
+        }
+        ro_cmd = workflow.pi_command(
+            "/bin/pi", settings, Path("/tmp/s1"), "read-only", "hello", write_guard=None
+        )
+        self.assertIn("--print", ro_cmd)
+        self.assertIn("--tools", ro_cmd)
+        self.assertEqual(ro_cmd[ro_cmd.index("--tools") + 1], "read,grep,find,ls")
+        self.assertNotIn("--extension", ro_cmd)
+        self.assertEqual(ro_cmd[-2:], ["--", "hello"])
+
+        rw_cmd = workflow.pi_command(
+            "/bin/pi", settings, Path("/tmp/s2"), "workspace-write", "go", write_guard=Path("/tmp/guard.mjs")
+        )
+        self.assertEqual(rw_cmd[rw_cmd.index("--tools") + 1], "read,write,edit,grep,find,ls,bash")
+        self.assertIn("--extension", rw_cmd)
+        self.assertEqual(rw_cmd[rw_cmd.index("--extension") + 1], "/tmp/guard.mjs")
+
+    def test_extract_json_object_strips_markdown_code_fences(self):
+        fenced = 'Here is the result:\n```json\n{"status": "pass", "findings": []}\n```\n'
+        self.assertEqual(workflow.extract_json_object(fenced), {"status": "pass", "findings": []})
+        plain = '{"status": "pass", "findings": []}'
+        self.assertEqual(workflow.extract_json_object(plain), {"status": "pass", "findings": []})
+
+    def test_tree_hash_detects_candidate_modification(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "a.md").write_text("v1", encoding="utf-8")
+            h1 = workflow.tree_hash(root)
+            (root / "a.md").write_text("v2", encoding="utf-8")
+            h2 = workflow.tree_hash(root)
+            self.assertNotEqual(h1, h2)
 
     def test_mapping_must_cover_each_manifest_source(self):
         with tempfile.TemporaryDirectory() as directory:

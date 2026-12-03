@@ -27,7 +27,7 @@ clean_wiki/INPUT_MANIFEST.json + 清单列出的文件 + 整理规则
 2. **Organization：** Agent 将资料整理到候选 `pypto_wiki`。语境相同的明确重复内容可以合并；不同版本、硬件或上下文保持区分。保留原有解释、代码、表格和术语，只调整导航、标题和必要链接。不添加优化建议、优先级、风险判断、性能结论或来源之外的新陈述。
 3. **Independent review：** 独立 Agent 对照清单、来源和映射，只报告问题。整理 Agent 最多按核查结果修订两次；全部通过后才发布候选版本。
 
-各阶段使用独立 Codex 调用。Codex 执行沙箱关闭网络访问，模型 API 请求由 Codex CLI 发起。整理流程不调用 PTOBench、不运行 NPU，也不属于 PTOmni 的优化轮次。
+各阶段使用独立 Pi CLI（`pi --print`）调用，使用 `gpt-6-astra` 与 `high` 推理档位（`openai-responses`）。Stage 1/3 仅启用只读工具集（`read,grep,find,ls`），Stage 2 仅允许在候选目录内写入。整理流程不调用 PTOBench、不运行 NPU，也不属于 PTOmni 的优化轮次。
 
 ## 保护与发布
 
@@ -39,7 +39,7 @@ clean_wiki/INPUT_MANIFEST.json + 清单列出的文件 + 整理规则
 
 ## 配置
 
-`pto_wiki_pipeline/.env.example` 是无密钥模板。本地 `.env` 已预设 `codex`、`gpt-6.1-sol`、`high` 和 `https://api.aixuanhub.me/v1`，只需填入 `PTO_WIKI_API_KEY`。`.env` 不纳入版本控制。
+`pto_wiki_pipeline/.env.example` 是无密钥模板。本地 `.env` 已预设 `pi`、`gpt-6-astra`、`high` 和网关地址，只需填入 `PTO_WIKI_API_KEY`。`.env` 不纳入版本控制。
 
 ## 验收
 

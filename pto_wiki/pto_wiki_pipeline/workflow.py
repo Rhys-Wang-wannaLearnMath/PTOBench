@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run the offline PTO wiki organization workflow with Codex CLI."""
+"""Run the offline PTO wiki organization workflow with Pi CLI."""
 
 from __future__ import annotations
 
@@ -62,25 +62,38 @@ def read_env(path: Path = ENV_FILE) -> dict[str, str]:
     return values
 
 
-def validate_settings(settings: dict[str, str], require_key: bool) -> str | None:
+DEFAULT_PI_BIN = Path("/data1/home/ziruiwang/.local/npm/bin/pi")
+PI_READ_ONLY_TOOLS = "read,grep,find,ls"
+PI_WRITE_TOOLS = "read,write,edit,grep,find,ls,bash"
+
+
+def find_pi_binary() -> str | None:
+    found = shutil.which("pi")
+    if found:
+        return found
+    if DEFAULT_PI_BIN.is_file() and os.access(DEFAULT_PI_BIN, os.X_OK):
+        return str(DEFAULT_PI_BIN)
+    return None
+
+
+def validate_settings(settings: dict[str, str], require_key: bool) -> str:
     expected = {
-        "PTO_WIKI_AGENT": "codex",
-        "PTO_WIKI_MODEL": "gpt-6.1-sol",
+        "PTO_WIKI_AGENT": "pi",
+        "PTO_WIKI_MODEL": "gpt-6-astra",
         "PTO_WIKI_REASONING": "high",
-        "PTO_WIKI_BASE_URL": "https://api.aixuanhub.me/v1",
     }
     for key, value in expected.items():
         if settings[key] != value:
             raise WorkflowError(f"{key} must be {value!r}")
     parsed = urlsplit(settings["PTO_WIKI_BASE_URL"])
-    if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password:
-        raise WorkflowError("PTO_WIKI_BASE_URL must be a valid HTTPS URL")
-    codex = shutil.which("codex")
-    if not codex:
-        raise WorkflowError("Codex CLI was not found on PATH")
+    if parsed.scheme not in ("http", "https") or not parsed.hostname or parsed.username or parsed.password:
+        raise WorkflowError("PTO_WIKI_BASE_URL must be a valid HTTP(S) URL without embedded credentials")
+    pi_bin = find_pi_binary()
+    if not pi_bin:
+        raise WorkflowError("Pi CLI was not found on PATH or at default npm bin")
     if require_key and not settings["PTO_WIKI_API_KEY"].strip():
         raise WorkflowError("Fill PTO_WIKI_API_KEY in pto_wiki_pipeline/.env before running")
-    return codex
+    return pi_bin
 
 
 def validate_manifest(manifest_path: Path = MANIFEST, clean_root: Path = CLEAN_WIKI) -> tuple[dict, str]:
@@ -147,10 +160,17 @@ def validate_mapping(path: Path, manifest: dict, manifest_hash: str) -> None:
         if not isinstance(sources, list) or any(not isinstance(source, str) for source in sources):
             raise WorkflowError(f"Topic {topic['id']} has no source list")
         found.update(sources)
-    unknown = found - expected
-    missing = expected - found
+    unknown = sorted(found - expected)
+    missing = sorted(expected - found)
     if unknown or missing:
-        raise WorkflowError(f"Mapping coverage mismatch: {len(missing)} missing, {len(unknown)} unknown")
+        detail = []
+        if missing:
+            detail.append(f"missing={missing[:10]}")
+        if unknown:
+            detail.append(f"unknown={unknown[:10]}")
+        raise WorkflowError(
+            f"Mapping coverage mismatch: {len(missing)} missing, {len(unknown)} unknown ({'; '.join(detail)})"
+        )
 
 
 def validate_source_map(path: Path, candidate: Path, manifest: dict, manifest_hash: str) -> None:
@@ -234,41 +254,207 @@ def render_prompt(name: str, **values: str) -> str:
     return prompt
 
 
-def codex_command(codex: str, cwd: Path, sandbox: str, settings: dict[str, str], output: Path) -> list[str]:
-    base_url = settings["PTO_WIKI_BASE_URL"]
-    return [
-        codex,
-        "--cd", str(cwd),
-        "--sandbox", sandbox,
-        "--ask-for-approval", "never",
+def extract_json_object(text: str) -> dict:
+    stripped = text.strip()
+    fence_match = re.search(r"```(?:json)?\s*\n(.*?)\n```", stripped, flags=re.DOTALL | re.IGNORECASE)
+    candidates = [stripped]
+    if fence_match:
+        candidates.insert(0, fence_match.group(1).strip())
+    first_brace = stripped.find("{")
+    last_brace = stripped.rfind("}")
+    if first_brace != -1 and last_brace > first_brace:
+        candidates.append(stripped[first_brace : last_brace + 1])
+    for candidate_text in candidates:
+        try:
+            parsed = json.loads(candidate_text)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(parsed, dict):
+            return parsed
+    raise WorkflowError("Expected a valid JSON object in Pi output")
+
+
+def tree_hash(root: Path) -> str:
+    hasher = hashlib.sha256()
+    root = root.resolve()
+    for path in sorted(root.rglob("*")):
+        rel = path.relative_to(root).as_posix()
+        hasher.update(rel.encode("utf-8"))
+        hasher.update(b"\0")
+        if path.is_file() and not path.is_symlink():
+            hasher.update(path.read_bytes())
+        hasher.update(b"\0")
+    return hasher.hexdigest()
+
+
+def materialize_pi_config(run_dir: Path, settings: dict[str, str]) -> Path:
+    config_dir = run_dir / "pi-config"
+    config_dir.mkdir(parents=True, exist_ok=True)
+    pi_settings = {
+        "defaultProvider": "pto_wiki",
+        "defaultModel": settings["PTO_WIKI_MODEL"],
+        "defaultThinkingLevel": settings["PTO_WIKI_REASONING"],
+    }
+    pi_models = {
+        "providers": {
+            "pto_wiki": {
+                "baseUrl": settings["PTO_WIKI_BASE_URL"],
+                "api": "openai-responses",
+                "apiKey": "$PTO_WIKI_API_KEY",
+                "models": [
+                    {
+                        "id": settings["PTO_WIKI_MODEL"],
+                        "input": ["text"],
+                        "reasoning": True,
+                        "contextWindow": 400000,
+                        "compat": {"supportsMaxOutputTokens": False},
+                    }
+                ],
+            }
+        }
+    }
+    (config_dir / "settings.json").write_text(json.dumps(pi_settings, indent=2) + "\n", encoding="utf-8")
+    (config_dir / "models.json").write_text(json.dumps(pi_models, indent=2) + "\n", encoding="utf-8")
+    return config_dir
+
+
+def materialize_write_guard(run_dir: Path, candidate: Path, clean_wiki: Path = CLEAN_WIKI) -> Path:
+    guard = run_dir / "pi-write-guard.mjs"
+    candidate_real = str(candidate.resolve())
+    clean_real = str(clean_wiki.resolve())
+    guard.write_text(
+        f"""import fs from 'node:fs';
+import path from 'node:path';
+
+const writeTools = new Set(['write', 'edit']);
+const allowedRoot = {json.dumps(candidate_real)};
+const forbiddenRoot = {json.dumps(clean_real)};
+
+function within(target, root) {{
+  const rel = path.relative(root, target);
+  return rel === '' || (!rel.startsWith(`..${{path.sep}}`) && rel !== '..' && !path.isAbsolute(rel));
+}}
+
+function canonical(target) {{
+  let cur = path.resolve(target);
+  const suffix = [];
+  while (!fs.existsSync(cur)) {{
+    const parent = path.dirname(cur);
+    if (parent === cur) return path.resolve(target);
+    suffix.unshift(path.basename(cur));
+    cur = parent;
+  }}
+  try {{
+    return path.resolve(fs.realpathSync(cur), ...suffix);
+  }} catch {{
+    return path.resolve(target);
+  }}
+}}
+
+export default function (pi) {{
+  pi.on('tool_call', (event, context) => {{
+    if (!writeTools.has(event.toolName)) return undefined;
+    const rawPath = event.input && typeof event.input.path === 'string' ? event.input.path : '';
+    if (!rawPath) return {{ block: true, reason: 'Missing target path for write tool' }};
+    const cwd = context.cwd || process.cwd();
+    const real = canonical(path.resolve(cwd, rawPath));
+    if (within(real, forbiddenRoot) || !within(real, allowedRoot)) {{
+      return {{ block: true, reason: `Writes are restricted strictly inside ${{allowedRoot}}` }};
+    }}
+    return undefined;
+  }});
+}}
+""",
+        encoding="utf-8",
+    )
+    return guard
+
+
+def pi_command(
+    pi_bin: str,
+    settings: dict[str, str],
+    session_dir: Path,
+    mode: str,
+    prompt: str,
+    *,
+    write_guard: Path | None = None,
+) -> list[str]:
+    tools = PI_READ_ONLY_TOOLS if mode == "read-only" else PI_WRITE_TOOLS
+    cmd = [
+        pi_bin,
+        "--print",
+        "--provider", "pto_wiki",
         "--model", settings["PTO_WIKI_MODEL"],
-        "--config", 'model_provider="pto_wiki"',
-        "--config", 'model_providers.pto_wiki.name="PTO Wiki"',
-        "--config", f'model_providers.pto_wiki.base_url="{base_url}"',
-        "--config", 'model_providers.pto_wiki.env_key="PTO_WIKI_API_KEY"',
-        "--config", 'model_providers.pto_wiki.wire_api="responses"',
-        "--config", f'model_reasoning_effort="{settings["PTO_WIKI_REASONING"]}"',
-        "--config", "sandbox_workspace_write.network_access=false",
-        "exec",
-        "--ignore-user-config",
-        "--output-last-message", str(output),
+        "--thinking", settings["PTO_WIKI_REASONING"],
+        "--tools", tools,
+        "--no-extensions",
+        "--no-mcp",
+        "--no-skills",
+        "--no-prompt-templates",
+        "--no-themes",
+        "--no-context-files",
+        "--no-approve",
+        "--session-dir", str(session_dir),
     ]
+    if mode != "read-only" and write_guard is not None:
+        cmd.extend(["--extension", str(write_guard)])
+    cmd.extend(["--", prompt])
+    return cmd
 
 
-def run_codex(codex: str, cwd: Path, sandbox: str, settings: dict[str, str], output: Path, prompt: str) -> None:
+def _env_with_no_proxy(base_url: str, pi_config_dir: Path, settings: dict[str, str]) -> dict[str, str]:
     child_env = os.environ.copy()
+    child_env["PI_CODING_AGENT_DIR"] = str(pi_config_dir)
+    child_env["PI_OFFLINE"] = "1"
     child_env["PTO_WIKI_API_KEY"] = settings["PTO_WIKI_API_KEY"]
+    host = urlsplit(base_url).hostname
+    if host:
+        for var in ("NO_PROXY", "no_proxy"):
+            existing = [item.strip() for item in child_env.get(var, "").split(",") if item.strip()]
+            if host not in existing:
+                existing.append(host)
+            child_env[var] = ",".join(existing)
+    return child_env
+
+
+def run_pi(
+    pi_bin: str,
+    cwd: Path,
+    mode: str,
+    settings: dict[str, str],
+    run_dir: Path,
+    stage_name: str,
+    output: Path,
+    prompt: str,
+    *,
+    expect_json: bool = False,
+    write_guard: Path | None = None,
+) -> None:
+    pi_config_dir = materialize_pi_config(run_dir, settings)
+    session_dir = run_dir / "pi-sessions" / stage_name
+    session_dir.mkdir(parents=True, exist_ok=True)
+    cmd = pi_command(pi_bin, settings, session_dir, mode, prompt, write_guard=write_guard)
     result = subprocess.run(
-        codex_command(codex, cwd, sandbox, settings, output),
-        input=prompt,
+        cmd,
+        cwd=str(cwd),
+        capture_output=True,
         text=True,
-        env=child_env,
+        env=_env_with_no_proxy(settings["PTO_WIKI_BASE_URL"], pi_config_dir, settings),
         check=False,
     )
+    if result.stderr:
+        (run_dir / f"{stage_name}.stderr.log").write_text(result.stderr, encoding="utf-8")
     if result.returncode:
-        raise WorkflowError(f"Codex exited with status {result.returncode}; work files are retained")
-    if not output.is_file() or not output.stat().st_size:
-        raise WorkflowError(f"Codex did not produce the expected result: {output}")
+        tail = (result.stderr or result.stdout or "").strip()[-400:]
+        raise WorkflowError(f"Pi exited with status {result.returncode} in {stage_name}: {tail}")
+    stdout = (result.stdout or "").strip()
+    if not stdout:
+        raise WorkflowError(f"Pi produced empty output in {stage_name}; work files are retained")
+    if expect_json:
+        parsed = extract_json_object(stdout)
+        output.write_text(json.dumps(parsed, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    else:
+        output.write_text(stdout + "\n", encoding="utf-8")
 
 
 def publish(run_dir: Path, candidate: Path, run_metadata: dict) -> Path:
@@ -299,24 +485,33 @@ def publish(run_dir: Path, candidate: Path, run_metadata: dict) -> Path:
 
 def check() -> int:
     settings = read_env()
-    codex = validate_settings(settings, require_key=False)
+    pi_bin = validate_settings(settings, require_key=False)
     manifest, digest = validate_manifest()
     print(f"Input manifest: valid ({len(manifest['input_files'])} files, sha256 {digest})")
-    print(f"Codex CLI: {codex}")
-    print(f"Model: {settings['PTO_WIKI_MODEL']} / reasoning {settings['PTO_WIKI_REASONING']}")
+    print(f"Pi CLI: {pi_bin}")
+    print(f"Model: {settings['PTO_WIKI_MODEL']} / reasoning {settings['PTO_WIKI_REASONING']} (openai-responses)")
     print(f"Base URL: {settings['PTO_WIKI_BASE_URL']}")
     print(f"API key: {'configured' if settings['PTO_WIKI_API_KEY'].strip() else 'empty; fill .env before run'}")
     return 0
 
 
-def run() -> int:
+def run(resume_run_id: str | None = None) -> int:
     settings = read_env()
-    codex = validate_settings(settings, require_key=True)
+    pi_bin = validate_settings(settings, require_key=True)
     manifest, manifest_hash = validate_manifest()
-    run_id = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
-    run_dir = WORK / run_id
-    candidate = run_dir / "candidate_pypto_wiki"
-    candidate.mkdir(parents=True)
+    if resume_run_id:
+        run_id = resume_run_id
+        run_dir = WORK / run_id
+        if not run_dir.is_dir():
+            raise WorkflowError(f"Resume run directory does not exist: {run_dir}")
+        candidate = run_dir / "candidate_pypto_wiki"
+        candidate.mkdir(parents=True, exist_ok=True)
+    else:
+        run_id = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+        run_dir = WORK / run_id
+        candidate = run_dir / "candidate_pypto_wiki"
+        candidate.mkdir(parents=True)
+    write_guard = materialize_write_guard(run_dir, candidate, CLEAN_WIKI)
     metadata = {
         "schema_version": 1,
         "run_id": run_id,
@@ -330,37 +525,87 @@ def run() -> int:
     (run_dir / "run.json").write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")
 
     common = {"CLEAN_WIKI": str(CLEAN_WIKI), "MANIFEST_SHA256": manifest_hash}
-    print("[1/3] Mapping source documents")
-    run_codex(
-        codex, run_dir, "read-only", settings, run_dir / "mapping.json",
-        render_prompt("01-map.md", **common),
-    )
-    validate_manifest()
-    validate_mapping(run_dir / "mapping.json", manifest, manifest_hash)
+    mapping_path = run_dir / "mapping.json"
+    if resume_run_id and mapping_path.is_file():
+        validate_mapping(mapping_path, manifest, manifest_hash)
+        print(f"[1/3] Reusing validated mapping from {run_id}", flush=True)
+    else:
+        print("[1/3] Mapping source documents", flush=True)
+        map_prompt = render_prompt("01-map.md", **common)
+        for map_attempt in range(1, 3):
+            stage_name = "01-map" if map_attempt == 1 else f"01-map-retry-{map_attempt - 1}"
+            run_pi(
+                pi_bin, run_dir, "read-only", settings, run_dir, stage_name,
+                mapping_path,
+                map_prompt,
+                expect_json=True,
+            )
+            validate_manifest()
+            try:
+                validate_mapping(mapping_path, manifest, manifest_hash)
+                break
+            except WorkflowError as error:
+                if map_attempt == 2:
+                    raise
+                print(f"[1/3] Retrying mapping after validation error: {error}", flush=True)
+                map_prompt = (
+                    render_prompt("01-map.md", **common)
+                    + f"\n\nYour previous draft at {mapping_path} failed validation: {error}\n"
+                    + "Read that draft, fix ONLY the validation issue so every manifest file is covered exactly, "
+                    + "and return the complete corrected JSON object.\n"
+                )
 
-    print("[2/3] Organizing pypto_wiki")
-    run_codex(
-        codex, candidate, "workspace-write", settings, run_dir / "organize-result.md",
-        render_prompt(
-            "02-organize.md",
-            **common,
-            MAPPING=str(run_dir / "mapping.json"),
-            CANDIDATE=str(candidate),
-            REVIEW_FEEDBACK="",
-        ),
-    )
-    validate_manifest()
+    print("[2/3] Organizing pypto_wiki", flush=True)
     source_map = candidate / "source-map.json"
-    validate_source_map(source_map, candidate, manifest, manifest_hash)
-    validate_candidate(candidate)
+    org_feedback = ""
+    if resume_run_id and source_map.is_file():
+        try:
+            validate_source_map(source_map, candidate, manifest, manifest_hash)
+            validate_candidate(candidate)
+            print(f"[2/3] Reusing validated candidate from {run_id}", flush=True)
+            need_organize = False
+        except WorkflowError as error:
+            print(f"[2/3] Repairing resumed candidate after validation error: {error}", flush=True)
+            org_feedback = f"Fix this local validation error in {candidate}: {error}"
+            need_organize = True
+    else:
+        need_organize = True
 
-    print("[3/3] Independent review")
+    if need_organize:
+        for org_attempt in range(1, 3):
+            stage_name = "02-organize" if org_attempt == 1 and not org_feedback else f"02-organize-fix-{org_attempt}"
+            run_pi(
+                pi_bin, candidate, "workspace-write", settings, run_dir, stage_name,
+                run_dir / f"{stage_name}.md",
+                render_prompt(
+                    "02-organize.md",
+                    **common,
+                    MAPPING=str(mapping_path),
+                    CANDIDATE=str(candidate),
+                    REVIEW_FEEDBACK=org_feedback,
+                ),
+                write_guard=write_guard,
+            )
+            validate_manifest()
+            try:
+                validate_source_map(source_map, candidate, manifest, manifest_hash)
+                validate_candidate(candidate)
+                break
+            except WorkflowError as error:
+                if org_attempt == 2:
+                    raise
+                print(f"[2/3] Retrying organize after validation error: {error}", flush=True)
+                org_feedback = f"Fix ALL local validation errors in {candidate} (first error: {error}). Check every internal Markdown link in {candidate} resolves inside {candidate}."
+
+    print("[3/3] Independent review", flush=True)
     passed = False
     feedback = ""
     for review_number in range(1, 4):
         review_path = run_dir / f"review-{review_number}.json"
-        run_codex(
-            codex, run_dir, "read-only", settings, review_path,
+        before_candidate_hash = tree_hash(candidate)
+        run_pi(
+            pi_bin, run_dir, "read-only", settings, run_dir, f"03-review-{review_number}",
+            review_path,
             render_prompt(
                 "03-review.md",
                 CLEAN_WIKI=str(CLEAN_WIKI),
@@ -368,7 +613,11 @@ def run() -> int:
                 MAPPING=str(run_dir / "mapping.json"),
                 SOURCE_MAP=str(source_map),
             ),
+            expect_json=True,
         )
+        validate_manifest()
+        if tree_hash(candidate) != before_candidate_hash:
+            raise WorkflowError(f"Read-only review {review_number} modified candidate directory")
         review = load_json(review_path)
         if not isinstance(review.get("findings"), list):
             raise WorkflowError(f"Invalid review response; see {review_path}")
@@ -380,8 +629,9 @@ def run() -> int:
             raise WorkflowError(f"Invalid or incomplete review; see {review_path}")
         feedback = json.dumps(review["findings"], ensure_ascii=False, indent=2)
         if review_number < 3:
-            run_codex(
-                codex, candidate, "workspace-write", settings,
+            run_pi(
+                pi_bin, candidate, "workspace-write", settings, run_dir,
+                f"02-organize-rev-{review_number}",
                 run_dir / f"organize-revision-{review_number}.md",
                 render_prompt(
                     "02-organize.md",
@@ -390,6 +640,7 @@ def run() -> int:
                     CANDIDATE=str(candidate),
                     REVIEW_FEEDBACK=feedback,
                 ),
+                write_guard=write_guard,
             )
             validate_manifest()
             validate_source_map(source_map, candidate, manifest, manifest_hash)
@@ -410,9 +661,10 @@ def run() -> int:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("command", choices=("check", "run"))
+    parser.add_argument("--resume", default=None, help="Resume an existing .work/<run-id> directory")
     args = parser.parse_args()
     try:
-        return check() if args.command == "check" else run()
+        return check() if args.command == "check" else run(resume_run_id=args.resume)
     except WorkflowError as error:
         print(f"Workflow error: {error}", file=sys.stderr)
         return 1

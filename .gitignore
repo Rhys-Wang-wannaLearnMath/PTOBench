@@ -36,7 +36,7 @@ reports
 .vscode/
 held_out_data
 formal_data
-
+pto_wiki/plan-1203
 
 # Mode-local provider credentials; keep only .env.example in version control.
 modes/*/.env*
