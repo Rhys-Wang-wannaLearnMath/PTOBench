@@ -252,3 +252,27 @@ def test_missing_and_malformed_artifacts_degrade_gracefully(tmp_path):
     d2 = mod.format_profile_digest(esc_root)
     assert d2.startswith("[PTOmni Profile Digest]")
     assert "unavailable" in d2.lower() or "invalid" in d2.lower()
+
+
+def test_profile_digest_skips_rejected_non_hardware_profile_events(tmp_path):
+    mod = importlib.import_module("modes.ptomni.profile_digest")
+    deps, names = _sample_deps_and_names()
+    root = _write_profile_session(
+        tmp_path / "sess_rej",
+        seq=1,
+        scopes={"": {
+            "chip_swimlane_records.json": _sample_swimlane(gap_heavy=False),
+            "deps.json": deps,
+            "name_map__001.json": names,
+        }},
+    )
+    # Append a rejected profile event (hardware_action=False) after seq=1.
+    with (root / "events.jsonl").open("a", encoding="utf-8") as fh:
+        fh.write(json.dumps({
+            "seq": 2, "action": "profile", "mode": "combined", "exit_code": 2,
+            "error_code": "invalid_request", "hardware_action": False, "state": "rejected",
+        }) + "\n")
+    digest = mod.format_profile_digest(root)
+    assert "seq=1" in digest
+    assert "INCORE_BOUND" in digest
+

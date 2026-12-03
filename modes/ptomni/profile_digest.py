@@ -16,15 +16,11 @@ def _safe_under(root: Path, rel: str | None) -> Path | None:
         base = root.resolve(strict=True); target = (base / rel).resolve(strict=True)
         target.relative_to(base); return target
     except (OSError, ValueError): return None
-
-
 def _read_json(path: Path) -> dict | None:
     try:
         data = json.loads(path.read_text(encoding="utf-8", errors="replace"))
         return data if isinstance(data, dict) else None
     except (OSError, ValueError): return None
-
-
 def _find_profile_event(root: Path, event_seq: int | None) -> dict | None:
     ledger = root / "events.jsonl"
     if not ledger.is_file(): return None
@@ -32,12 +28,10 @@ def _find_profile_event(root: Path, event_seq: int | None) -> dict | None:
     for raw in ledger.read_text(encoding="utf-8", errors="replace").splitlines():
         try: ev = json.loads(raw) if raw.strip() else None
         except ValueError: continue
-        if isinstance(ev, dict) and ev.get("action") == "profile":
+        if isinstance(ev, dict) and ev.get("action") == "profile" and ev.get("hardware_action") is not False and ev.get("state") != "rejected":
             if event_seq is not None and ev.get("seq") == event_seq: return ev
             if event_seq is None: matched = ev
     return matched
-
-
 def _resolve_files(root: Path, event: dict) -> tuple[Path | None, list[Path]]:
     art_dir, idx = _safe_under(root, event.get("profile_artifacts_path")), _safe_under(root, event.get("artifact_index"))
     if art_dir and art_dir.is_file(): art_dir = art_dir.parent
@@ -47,8 +41,6 @@ def _resolve_files(root: Path, event: dict) -> tuple[Path | None, list[Path]]:
              if isinstance(item, dict) and item.get("kind", "file") == "file"
              for p in (_safe_under(art_dir, item.get("path")),) if p and p.is_file()] if idx and idx.is_file() else []
     return art_dir, files or sorted(p for p in art_dir.rglob("*") if p.is_file() and not p.is_symlink())
-
-
 def _merge_intervals(intervals: list[tuple[int, int]]) -> int:
     if not intervals: return 0
     ordered = sorted(intervals)
@@ -57,8 +49,6 @@ def _merge_intervals(intervals: list[tuple[int, int]]) -> int:
         if s <= cur_e: cur_e = max(cur_e, e)
         else: total += cur_e - cur_s; cur_s, cur_e = s, e
     return total + (cur_e - cur_s)
-
-
 def _task_names(scope_dir: Path) -> dict[str, str]:
     callables = {}
     for p in sorted(scope_dir.glob("name_map*.json")):

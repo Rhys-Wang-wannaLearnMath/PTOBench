@@ -48,13 +48,16 @@ function parseCmd(command: string, baseCwd: string): { kind: "evaluate" | "profi
   const m = command.match(/\bptobench\s+(evaluate|profile)\b([^\n;|&]*)/);
   if (!m) return null;
   let cwd = baseCwd;
-  const cd = command.match(/\bcd\s+([^\s;&|]+)\s*&&/);
+  const cd = command.match(/\bcd\s+([^\s;&|]+)\s*(?:&&|;)/);
   if (cd) cwd = path.resolve(baseCwd, cd[1].replace(/^['"]|['"]$/g, ""));
   let wsArg = ".";
   const toks = (m[2] || "").trim().split(/\s+/).filter(Boolean);
   for (let i = 0; i < toks.length; i++) {
-    if (toks[i].startsWith("-")) { if (toks[i] === "--mode" || toks[i] === "-m") i++; continue; }
-    wsArg = toks[i].replace(/^['"]|['"]$/g, ""); break;
+    const t = toks[i];
+    if (t === "--help" || t === "-h") return null;
+    if (/^(?:\d*[<>]+&?\d*|&>)/.test(t)) { if (/^(?:\d*[<>]+|&>)$/.test(t)) i++; continue; }
+    if (t.startsWith("-")) { if (t === "--mode" || t === "-m") i++; continue; }
+    wsArg = t.replace(/^['"]|['"]$/g, ""); break;
   }
   const target = path.resolve(cwd, wsArg);
   return { kind: m[1] as "evaluate" | "profile", ws: existsSync(path.join(target, "candidate")) ? target : null };

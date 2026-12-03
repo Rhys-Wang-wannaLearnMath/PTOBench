@@ -438,3 +438,118 @@ def test_guard_server_binds_long_unix_socket_path_over_108_bytes(tmp_path, monke
         server.close()
 
 
+def test_guard_handles_unlimited_budget_rejected_events_and_source_snapshot(tmp_path, monkeypatch):
+    guard_mod = importlib.import_module("modes.ptomni.guard_service")
+    monkeypatch.setattr(guard_mod.grp, "getgrnam", lambda _: SimpleNamespace(gr_gid=os.getgid()))
+    monkeypatch.setattr(guard_mod.os, "chown", lambda *a: None)
+
+    root, ws = _make_session(tmp_path, max_actions=5)
+    # Set max_hardware_actions = "unlimited" as allowed by evaluator/session.py.
+    sess = json.loads((root / "session.json").read_text())
+    sess["budget"]["max_hardware_actions"] = "unlimited"
+    (root / "session.json").write_text(json.dumps(sess), encoding="utf-8")
+
+    # Prepare an authoritative source_snapshot whose candidate differs from post-eval mutated ws/candidate.
+    snap_cand = root / "staging/action_000001/workspace/candidate"
+    snap_cand.mkdir(parents=True)
+    (snap_cand / "kernel.py").write_text("def run(): return 'evaluated_clean'\n", encoding="utf-8")
+    (ws / "candidate/kernel.py").write_text("def run(): return 'mutated_after_eval'\n", encoding="utf-8")
+
+    _append_event(root, {
+        "seq": 1, "action": "evaluate", "workspace": "worker_000", "exit_code": 0, "error_code": None,
+        "hardware_action": True, "correctness_status": "pass", "latency_us": 80.0,
+        "hardware_actions_used": 1, "source_snapshot": "staging/action_000001/workspace",
+    })
+    # Rejected evaluate event (hardware_action=False) must NOT increment stagnation or override seq=1.
+    for seq in (2, 3, 4):
+        _append_event(root, {
+            "seq": seq, "action": "evaluate", "workspace": "worker_000", "exit_code": 2,
+            "error_code": "invalid_request", "hardware_action": False, "state": "rejected",
+            "hardware_actions_used": 1,
+        })
+
+    sock = root / "agent/ptomni-guard.sock"
+    server = guard_mod.GuardServer(root, ws, sock, root / "method/ptomni")
+    try:
+        r = _exchange(sock, {"action": "post_evaluate", "workspace": "worker_000"})
+        assert r["ok"] is True
+        assert "[PTOmni Scoreboard]" in r["text"]
+        assert "seq=1" in r["text"]
+        assert "Remaining Budget: unlimited" in r["text"]
+        assert "[Stagnation Nudge]" not in r["text"]
+        # Champion snapshot must come from authoritative source_snapshot, not post-eval mutated ws!
+        assert (root / "method/ptomni/champion_candidate/kernel.py").read_text(encoding="utf-8") == "def run(): return 'evaluated_clean'\n"
+
+        # Restore preserves 0o2770 setgid bit on subdirectories and removes read-only subdirs safely.
+        ro_dir = ws / "candidate/ro_sub"
+        ro_dir.mkdir()
+        (ro_dir / "x.py").write_text("x\n", encoding="utf-8")
+        ro_dir.chmod(0o550)
+        restored = _exchange(sock, {"action": "restore_champion", "tool_call_id": "tc-setgid", "arguments": {}})
+        assert restored["isError"] is False
+        assert not ro_dir.exists()
+        assert ((ws / "candidate").lstat().st_mode & 0o2770) == 0o2770
+    finally:
+        server.close()
+
+
+def test_post_profile_emits_final_budget_warning_when_trailing_champion(tmp_path, monkeypatch):
+    guard_mod = importlib.import_module("modes.ptomni.guard_service")
+    monkeypatch.setattr(guard_mod.grp, "getgrnam", lambda _: SimpleNamespace(gr_gid=os.getgid()))
+    monkeypatch.setattr(guard_mod.os, "chown", lambda *a: None)
+
+    root, ws = _make_session(tmp_path, max_actions=4)
+    _append_event(root, {
+        "seq": 1, "action": "evaluate", "workspace": "worker_000", "exit_code": 0, "error_code": None,
+        "hardware_action": True, "correctness_status": "pass", "latency_us": 50.0, "hardware_actions_used": 1,
+    })
+    _append_event(root, {
+        "seq": 2, "action": "evaluate", "workspace": "worker_000", "exit_code": 0, "error_code": None,
+        "hardware_action": True, "correctness_status": "pass", "latency_us": 90.0, "hardware_actions_used": 2,
+    })
+    _append_event(root, {
+        "seq": 3, "action": "profile", "mode": "combined", "workspace": "worker_000", "exit_code": 0,
+        "error_code": None, "hardware_action": True, "hardware_actions_used": 3,
+    })
+
+    sock = root / "agent/ptomni-guard.sock"
+    server = guard_mod.GuardServer(root, ws, sock, root / "method/ptomni")
+    try:
+        # Establish champion via seq=1, then seq=2 regresses, then seq=3 profile leaves budget=1.
+        # Write champion.json for seq=1 (50.0us) while latest eval is seq=2 (90.0us).
+        (root / "method/ptomni/champion.json").write_text(json.dumps({"seq": 1, "workspace": "worker_000", "latency_us": 50.0}), encoding="utf-8")
+        r = _exchange(sock, {"action": "post_profile", "workspace": "worker_000"})
+        assert r["ok"] is True
+        assert "[FINAL BUDGET = 1 WARNING]" in r["text"]
+    finally:
+        server.close()
+
+
+def test_bridge_parses_redirections_semicolon_cd_and_ignores_help(tmp_path, monkeypatch):
+    guard_mod = importlib.import_module("modes.ptomni.guard_service")
+    monkeypatch.setattr(guard_mod.grp, "getgrnam", lambda _: SimpleNamespace(gr_gid=os.getgid()))
+    monkeypatch.setattr(guard_mod.os, "chown", lambda *a: None)
+
+    root, ws = _make_session(tmp_path)
+    sock = root / "agent/ptomni-guard.sock"
+    server = guard_mod.GuardServer(root, ws, sock, root / "method/ptomni")
+    try:
+        log_f = tmp_path / "redir.log"
+        fake_fail = _write_fake_shell(tmp_path / "fail_redir.sh", log_f, fail_on="compile")
+        res = _run_node_bridge(
+            tmp_path, sock, fake_fail, ws,
+            """
+const redir = await handlers.tool_call({ toolName: "bash", input: { command: "ptobench evaluate 2>&1 | tail -20" } }, ctx);
+const semi = await handlers.tool_call({ toolName: "bash", input: { command: "cd .; ptobench evaluate" } }, ctx);
+const help = await handlers.tool_call({ toolName: "bash", input: { command: "ptobench evaluate --help" } }, ctx);
+console.log(JSON.stringify({ redir, semi, help }));
+""",
+        )
+        assert res["redir"]["block"] is True
+        assert res["semi"]["block"] is True
+        assert res.get("help") is None
+    finally:
+        server.close()
+
+
+
