@@ -552,4 +552,74 @@ console.log(JSON.stringify({ redir, semi, help }));
         server.close()
 
 
+def test_bridge_pto_isa_rebuild_platform_flag_and_sandbox_fail_closed(tmp_path, monkeypatch):
+    guard_mod = importlib.import_module("modes.ptomni.guard_service")
+    monkeypatch.setattr(guard_mod.grp, "getgrnam", lambda _: SimpleNamespace(gr_gid=os.getgid()))
+    monkeypatch.setattr(guard_mod.os, "chown", lambda *a: None)
+
+    root, ws = _make_session(tmp_path)
+    (ws / ".benchmark_context/environment.json").write_text(json.dumps({"platform": "a2a3"}), encoding="utf-8")
+    (ws / "candidate/toolchain/simpler").mkdir(parents=True)
+    (ws / "candidate/toolchain/simpler/s.cpp").write_text("// v1\n", encoding="utf-8")
+    (ws / "candidate/toolchain/pto_isa").mkdir(parents=True)
+    (ws / "candidate/toolchain/pto_isa/h.hpp").write_text("// isa v1\n", encoding="utf-8")
+
+    sock = root / "agent/ptomni-guard.sock"
+    server = guard_mod.GuardServer(root, ws, sock, root / "method/ptomni")
+    try:
+        # 1. pto_isa edit triggers simpler rebuild with --platform a2a3.
+        log_f = tmp_path / "isa.log"
+        fake_ok = _write_fake_shell(tmp_path / "ok_isa.sh", log_f)
+        _run_node_bridge(
+            tmp_path, sock, fake_ok, ws,
+            f"""
+import {{ writeFileSync }} from "node:fs";
+await handlers.tool_call({{ toolName: "bash", input: {{ command: "ptobench evaluate ." }} }}, ctx);
+writeFileSync({json.dumps(str(ws / "candidate/toolchain/pto_isa/h.hpp"))}, "// isa v2\\n");
+await handlers.tool_call({{ toolName: "bash", input: {{ command: "ptobench evaluate ." }} }}, ctx);
+console.log(JSON.stringify({{ ok: true }}));
+""",
+        )
+        calls = log_f.read_text(encoding="utf-8").splitlines()
+        build_calls = [c for c in calls if "ptobench-toolchain build simpler" in c]
+        assert len(build_calls) == 2, f"Expected 2 simpler rebuilds when pto_isa changed, got: {calls}"
+        assert "--platform a2a3" in build_calls[0]
+
+        # 2. Missing ptobench-shell inside sandbox fails CLOSED.
+        missing_sh = tmp_path / "nonexistent_shell"
+        res_closed = _run_node_bridge(
+            tmp_path, sock, missing_sh, ws,
+            """
+process.env.PTOBENCH_SANDBOX = "1";
+const blocked = await handlers.tool_call({ toolName: "bash", input: { command: "ptobench evaluate ." } }, ctx);
+console.log(JSON.stringify({ blocked }));
+""",
+        )
+        assert res_closed["blocked"]["block"] is True
+        assert "ptobench-shell" in res_closed["blocked"]["reason"]
+    finally:
+        server.close()
+
+
+def test_guard_server_recovers_from_stalled_client_timeout(tmp_path, monkeypatch):
+    guard_mod = importlib.import_module("modes.ptomni.guard_service")
+    monkeypatch.setattr(guard_mod.grp, "getgrnam", lambda _: SimpleNamespace(gr_gid=os.getgid()))
+    monkeypatch.setattr(guard_mod.os, "chown", lambda *a: None)
+    monkeypatch.setattr(guard_mod, "_CLIENT_TIMEOUT", 0.2)
+
+    root, ws = _make_session(tmp_path)
+    sock = root / "agent/ptomni-guard.sock"
+    server = guard_mod.GuardServer(root, ws, sock, root / "method/ptomni")
+    stalled = socket.socket(socket.AF_UNIX)
+    try:
+        stalled.connect(str(sock))  # never sends a newline
+        # Subsequent client must still get a reply after the short client timeout expires.
+        reply = _exchange(sock, {"action": "registered", "names": ["restore_champion"], "active_names": ["restore_champion"]})
+        assert reply["ok"] is True
+    finally:
+        stalled.close()
+        server.close()
+
+
+
 

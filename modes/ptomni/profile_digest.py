@@ -8,6 +8,7 @@ from pathlib import Path
 _COMM_RE = re.compile(r"(?:allreduce|allgather|reducescatter|alltoall|hccl|broadcast|barrier|sync)", re.I)
 _HINT_RE = re.compile(r"\[perf_hint\s+([A-Za-z0-9_-]+)\]")
 _MEM_RE = re.compile(r"\b(UB|L1|L0[ABC]?|Mat|Vec|Acc)\b[^\n]{0,80}?(\d+(?:\.\d+)?)\s*(B|bytes|KB|KiB|MB|MiB)\b", re.I)
+_ALLOC_RE = re.compile(r"pl\.Mem\.(UB|L1|L0[ABC]?|Mat|Vec|Acc)\s*,\s*(\d+)\b", re.I)
 
 
 def _safe_under(root: Path, rel: str | None) -> Path | None:
@@ -56,8 +57,8 @@ def _task_names(scope_dir: Path) -> dict[str, str]:
         if isinstance(m, dict): callables.update({str(k): v for k, v in m.items() if isinstance(v, str) and v})
     names = {}
     for t in (_read_json(scope_dir / "deps.json") or {}).get("tasks") or ():
-        if isinstance(t, dict) and t.get("task_id") is not None:
-            kid = next((k for k in (t.get("kernel_ids") or ()) if isinstance(k, int) and k >= 0), None)
+        if isinstance(t, dict) and t.get("task_id") is not None and isinstance(t.get("kernel_ids"), list):
+            kid = next((k for k in t["kernel_ids"] if isinstance(k, int) and k >= 0), None)
             if kid is not None: names[str(t["task_id"])] = callables.get(str(kid), f"kernel_{kid}")
     return names
 
@@ -69,7 +70,9 @@ def _parse_swimlanes(files: list[Path]) -> dict:
         data = _read_json(sw_path)
         if not data: continue
         meta = data.get("metadata") if isinstance(data.get("metadata"), dict) else {}
-        freq = float(meta.get("clock_freq_hz") or 50_000_000); freq = freq if freq > 0 else 50_000_000.0
+        try: freq = float(meta.get("clock_freq_hz") or 50_000_000)
+        except (TypeError, ValueError): freq = 50_000_000.0
+        freq = freq if freq > 0 else 50_000_000.0
         names, aicore_iv, all_iv = _task_names(sw_path.parent), [], []
         for row in data.get("aicore_tasks") or ():
             if isinstance(row, list) and len(row) >= 5:
@@ -106,8 +109,6 @@ def _parse_swimlanes(files: list[Path]) -> dict:
     top = [(k, v, kernel_cnt[k]) for k, v in sorted(kernel_us.items(), key=lambda kv: (-kv[1], kv[0]))[:3]]
     return {"scopes": scopes, "span_us": span_us, "active_us": active_us, "gap_us": gap_us,
             "gap_pct": gap_pct, "bottleneck": bn, "total_k_us": total_k, "top_tasks": top}
-
-
 def _parse_pmu(files: list[Path]) -> dict[str, float] | None:
     keys = ("pmu_total_cycles", "cube_busy_cycles", "vec_busy_cycles", "scalar_busy_cycles",
             "mte1_busy_cycles", "mte2_busy_cycles", "mte3_busy_cycles")
@@ -128,21 +129,23 @@ def _parse_pmu(files: list[Path]) -> dict[str, float] | None:
     mte = totals["mte1_busy_cycles"] + totals["mte2_busy_cycles"] + totals["mte3_busy_cycles"]
     return {"cube": 100.0 * totals["cube_busy_cycles"] / d, "vec": 100.0 * totals["vec_busy_cycles"] / d,
             "mte": 100.0 * mte / d, "mte2": 100.0 * totals["mte2_busy_cycles"] / d, "scalar": 100.0 * totals["scalar_busy_cycles"] / d}
-
-
 def _parse_compiler(files: list[Path]) -> tuple[list[str], list[str], float | None]:
-    mem, hints, compile_s = {}, Counter(), None
+    mem, peaks, hints, compile_s = {}, {}, Counter(), None
     for p in files:
         try:
             if p.name == "memory_after_AllocateMemoryAddr.txt" or p.name.endswith("_after_AllocateMemoryAddr.py"):
-                for m in _MEM_RE.finditer(p.read_text(encoding="utf-8", errors="replace")[:65536]):
-                    mem.setdefault(m.group(1).upper(), f"{m.group(2)}{m.group(3)}")
+                txt = p.read_text(encoding="utf-8", errors="replace")[:65536]
+                for m in _MEM_RE.finditer(txt): mem.setdefault(m.group(1).upper(), f"{m.group(2)}{m.group(3)}")
+                for m in _ALLOC_RE.finditer(txt):
+                    bank, sz = m.group(1).upper(), int(m.group(2))
+                    if sz > peaks.get(bank, 0): peaks[bank] = sz
             elif p.name == "perf_hints.log":
                 for m in _HINT_RE.finditer(p.read_text(encoding="utf-8", errors="replace")): hints[m.group(1)] += 1
             elif p.name == "pipeline_profile.json" and compile_s is None:
                 val = (_read_json(p) or {}).get("total_seconds")
                 if isinstance(val, (int, float)): compile_s = float(val)
         except OSError: continue
+    for b, sz in peaks.items(): mem.setdefault(b, f"{sz / 1024:.1f}KB" if sz >= 1024 else f"{sz}B")
     return [f"{k}={v}" for k, v in sorted(mem.items())[:4]], [f"{k}x{c}" for k, c in hints.most_common(3)], compile_s
 
 
@@ -164,5 +167,5 @@ def format_profile_digest(session_root: Path | str, event_seq: int | None = None
     if sw["top_tasks"]:
         lines.append("  Top-3 tasks (sum core-time):")
         denom = sw["total_k_us"] or 1.0
-        lines.extend(f"    {i}. {n}: {d:.1f}us ({100.0 * d / denom:.1f}%, n={c})" for i, (n, d, c) in enumerate(sw["top_tasks"], 1))
-    return "\n".join(lines[:18])
+        lines.extend(f"    {i}. {n.splitlines()[0]}: {d:.1f}us ({100.0 * d / denom:.1f}%, n={c})" for i, (n, d, c) in enumerate(sw["top_tasks"], 1))
+    return "\n".join("\n".join(lines).splitlines()[:18])

@@ -31,7 +31,8 @@ def readonly_archive(root: Path) -> None:
         st = p.lstat()
         if not stat.S_ISREG(st.st_mode): raise ValueError(f"Refusing non-regular archive file: {p}")
         if st.st_uid != uid:
-            file_tree.atomic_bytes(p, p.read_bytes(), mode=0o440); os.chown(p, -1, gid)
+            with file_tree.open_file(p) as fd, os.fdopen(os.dup(fd), "rb") as s: data = s.read()
+            file_tree.atomic_bytes(p, data, mode=0o440); os.chown(p, -1, gid)
         else:
             p.chmod(0o440)
 

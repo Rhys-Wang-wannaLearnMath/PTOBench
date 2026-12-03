@@ -12,6 +12,7 @@ function rpc(payload: Record<string, unknown>): Promise<any> {
   return new Promise((resolve, reject) => {
     const sock = createConnection({ path: sockPath });
     sock.setEncoding("utf8");
+    sock.setTimeout(15_000, () => sock.destroy(new Error("PTOmni guard socket timed out")));
     let buf = "", done = false;
     sock.once("connect", () => sock.write(JSON.stringify(payload) + "\n"));
     sock.on("data", (chunk: string) => {
@@ -65,7 +66,7 @@ function parseCmd(command: string, baseCwd: string): { kind: "evaluate" | "profi
 
 function runShell(cmd: string, cwd: string, timeout: number): { ok: boolean; timedOut: boolean; out: string } {
   const sh = process.env.PTOBENCH_GUARD_SHELL || path.join(process.env.PTOBENCH_PI_TOOLS_DIR || "/run/ptobench/internal/pi-tools", "ptobench-shell");
-  if (!existsSync(sh)) return { ok: true, timedOut: false, out: "" };
+  if (!existsSync(sh)) return (process.env.PTOBENCH_SANDBOX === "1" || process.env.PTOBENCH_PI_TOOLS_DIR) ? { ok: false, timedOut: false, out: `ptobench-shell unavailable: ${sh}` } : { ok: true, timedOut: false, out: "" };
   try {
     return { ok: true, timedOut: false, out: String(execFileSync(sh, ["-c", cmd], { cwd, timeout, encoding: "utf8", maxBuffer: 4 * 1024 * 1024, stdio: ["ignore", "pipe", "pipe"] }) || "") };
   } catch (err: any) {
@@ -75,7 +76,7 @@ function runShell(cmd: string, cwd: string, timeout: number): { ok: boolean; tim
 }
 
 export default function (pi: any) {
-  const cache = new Map<string, { cand: string; simpler: string; pyptoCpp: string }>();
+  const cache = new Map<string, { cand: string; simpler: string; ptoIsa: string; pyptoCpp: string }>();
 
   pi.registerTool({
     name: "restore_champion", label: "Restore Champion",
@@ -99,11 +100,14 @@ export default function (pi: any) {
     const ws = parsed.ws, qWs = JSON.stringify(ws);
     const cand = hashTree(path.join(ws, "candidate"));
     const simpler = hashTree(path.join(ws, "candidate/toolchain/simpler"));
+    const ptoIsa = hashTree(path.join(ws, "candidate/toolchain/pto_isa"));
     const pyptoCpp = hashTree(path.join(ws, "candidate/toolchain/pypto_cpp"));
     const prev = cache.get(ws);
     if (prev && prev.cand === cand) return undefined;
-    if (simpler && (!prev || prev.simpler !== simpler)) {
-      const r = runShell(`ptobench-toolchain build simpler ${qWs}`, ws, 180_000);
+    if (simpler && (!prev || prev.simpler !== simpler || prev.ptoIsa !== ptoIsa)) {
+      let platFlag = "";
+      try { const p = JSON.parse(readFileSync(path.join(ws, ".benchmark_context/environment.json"), "utf8"))?.platform; if (typeof p === "string" && /^[A-Za-z0-9_.-]+$/.test(p)) platFlag = ` --platform ${p}`; } catch {}
+      const r = runShell(`ptobench-toolchain build simpler ${qWs}${platFlag}`, ws, 180_000);
       if (!r.ok) return { block: true, reason: `[PTOmni 0-Budget Gate] Blocked before spending hardware action: ptobench-toolchain build simpler failed:\n${r.out}` };
     }
     if (pyptoCpp && (!prev || prev.pyptoCpp !== pyptoCpp)) {
@@ -113,7 +117,7 @@ export default function (pi: any) {
     let comp = runShell(`ptobench-toolchain compile ${qWs}`, ws, 90_000);
     if (!comp.ok && comp.timedOut) comp = runShell(`ptobench-toolchain compile ${qWs} --no-ccec`, ws, 60_000);
     if (!comp.ok) return { block: true, reason: `[PTOmni 0-Budget Gate] Blocked before spending hardware action: ptobench-toolchain compile failed:\n${comp.out}` };
-    cache.set(ws, { cand, simpler, pyptoCpp });
+    cache.set(ws, { cand, simpler, ptoIsa, pyptoCpp });
     return undefined;
   });
 

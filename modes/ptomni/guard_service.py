@@ -8,6 +8,7 @@ import file_tree
 from modes.ptomni import profile_digest
 
 _SKIP = frozenset({"__pycache__", ".toolchain_build", ".pytest_cache"})
+_CLIENT_TIMEOUT = 5.0
 
 
 def _read_json(path: Path) -> dict[str, Any] | None:
@@ -83,8 +84,9 @@ class GuardServer:
             except socket.timeout: continue
             except OSError: break
             with conn:
+                conn.settimeout(_CLIENT_TIMEOUT)
                 try:
-                    raw = conn.makefile("rb").readline(1024 * 1024)
+                    with conn.makefile("rb") as stream: raw = stream.readline(1024 * 1024)
                     if not raw: continue
                     req = json.loads(raw.decode("utf-8"))
                     reply = self._handle(req if isinstance(req, dict) else {})
@@ -101,7 +103,6 @@ class GuardServer:
             res = target.resolve(strict=True)
             return res if len(res.relative_to(ws_root).parts) == 1 and (res / "candidate").is_dir() else None
         except (OSError, ValueError): return None
-
     def _snapshot(self, cand_src: Path, meta: dict[str, Any]) -> None:
         dst, tmp = self.state_dir / "champion_candidate", self.state_dir / f".champion_tmp_{os.getpid()}"
         shutil.rmtree(tmp, ignore_errors=True); tmp.mkdir(parents=True)
@@ -117,7 +118,6 @@ class GuardServer:
                 files[(rel_dir / name).as_posix()] = hashlib.sha256(data).hexdigest()
         shutil.rmtree(dst, ignore_errors=True); tmp.rename(dst)
         file_tree.atomic_bytes(self.state_dir / "champion.json", (json.dumps({**meta, "files": files}, indent=2) + "\n").encode(), mode=0o640)
-
     def _snapshot_source(self, ev: dict[str, Any], ws: Path) -> Path:
         raw = ev.get("source_snapshot")
         if isinstance(raw, str) and raw and not raw.startswith("/"):
@@ -127,7 +127,6 @@ class GuardServer:
                 if p.is_dir(): return p
             except (OSError, ValueError): pass
         return ws / "candidate"
-
     def _post_evaluate(self, req: dict[str, Any]) -> dict[str, Any]:
         all_ev = _read_events(self.session_root)
         evals = [e for e in all_ev if _accepted(e, "evaluate")]
@@ -155,7 +154,6 @@ class GuardServer:
         if rem == 1 and champ and (not passed or lat is None or lat > float(champ["latency_us"])):
             lines.append(f"[FINAL BUDGET = 1 WARNING] Current candidate trails Champion ({champ['latency_us']:.2f}us); call `restore_champion` before your final action unless you have a verified fix.")
         return {"ok": True, "text": "\n".join(lines)}
-
     def _post_profile(self) -> dict[str, Any]:
         text, all_ev = profile_digest.format_profile_digest(self.session_root), _read_events(self.session_root)
         profs, evals = [e for e in all_ev if _accepted(e, "profile")], [e for e in all_ev if _accepted(e, "evaluate")]
@@ -165,7 +163,6 @@ class GuardServer:
             if not passed or lat is None or lat > float(champ["latency_us"]):
                 text += f"\n[FINAL BUDGET = 1 WARNING] Current candidate trails Champion ({champ['latency_us']:.2f}us); call `restore_champion` before your final action unless you have a verified fix."
         return {"ok": True, "text": text}
-
     def _restore_champion(self, req: dict[str, Any]) -> dict[str, Any]:
         args = req.get("arguments") if isinstance(req.get("arguments"), dict) else {}
         ws = self._resolve_ws(args.get("workspace"))

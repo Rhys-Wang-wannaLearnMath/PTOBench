@@ -276,3 +276,26 @@ def test_profile_digest_skips_rejected_non_hardware_profile_events(tmp_path):
     assert "seq=1" in digest
     assert "INCORE_BOUND" in digest
 
+
+def test_profile_digest_parses_bare_tile_alloc_and_handles_malformed_meta_and_newlines(tmp_path):
+    mod = importlib.import_module("modes.ptomni.profile_digest")
+    sw = _sample_swimlane(gap_heavy=False)
+    sw["metadata"]["clock_freq_hz"] = "not-a-number"
+    deps = {"tasks": [{"task_id": "1001", "kernel_ids": [0]}, {"task_id": "1002", "kernel_ids": 123}]}
+    names = {"callable_id_to_name": {"0": "bad_kernel\n" + "\n".join(f"line{i}" for i in range(25))}}
+    alloc_py = "x = pl.tile.alloc(pl.Mem.Vec, 16384)\ny = pl.tile.alloc(pl.Mem.Vec, 65536)\nz = pl.tile.alloc(pl.Mem.Mat, 131072)\n"
+    root = _write_profile_session(
+        tmp_path / "sess_minor",
+        scopes={"": {
+            "chip_swimlane_records.json": sw,
+            "deps.json": deps,
+            "name_map__001.json": names,
+            "kernel_after_AllocateMemoryAddr.py": alloc_py,
+        }},
+    )
+    digest = mod.format_profile_digest(root)
+    assert len(digest.splitlines()) <= 18
+    assert "VEC=64.0KB" in digest
+    assert "MAT=128.0KB" in digest
+
+
