@@ -1,12 +1,19 @@
+import importlib
 import copy
 import json
 from pathlib import Path
 
-from modes.ptomni.contracts import EventRef, RoleOutput
-from modes.ptomni.runner_adapter import RunnerOutcome
-from modes.ptomni.tests.test_host_round import FakeRoles, FakeRunner
-from modes.ptomni.tests.test_host_round import setup as round_setup
-from modes.ptomni import runner as method_runner
+_m_770 = importlib.import_module("modes.ptomni-v1.contracts")
+EventRef = _m_770.EventRef
+RoleOutput = _m_770.RoleOutput
+_m_73876 = importlib.import_module("modes.ptomni-v1.runner_adapter")
+RunnerOutcome = _m_73876.RunnerOutcome
+_m_10209 = importlib.import_module("modes.ptomni-v1.tests.test_host_round")
+FakeRoles = _m_10209.FakeRoles
+FakeRunner = _m_10209.FakeRunner
+_m_88216 = importlib.import_module("modes.ptomni-v1.tests.test_host_round")
+round_setup = _m_88216.setup
+method_runner = importlib.import_module("modes.ptomni-v1.runner")
 
 
 def _round_plan(data, round_id, candidate):
@@ -180,9 +187,13 @@ def test_fake_run_replays_two_rounds_without_repeating_actions(tmp_path):
 
 
 def test_fake_replay_keeps_analyzer_fixture_identity_stable(tmp_path):
-    from modes.ptomni.pto_analyzer.tests.test_toolset import fixture_session
-    from modes.ptomni.pto_analyzer import ProfileRef, open_toolset
-    from modes.ptomni.profile_reader import ProfileReader
+    _m_89689 = importlib.import_module("modes.ptomni-v1.pto_analyzer.tests.test_toolset")
+    fixture_session = _m_89689.fixture_session
+    _m_6332 = importlib.import_module("modes.ptomni-v1.pto_analyzer")
+    ProfileRef = _m_6332.ProfileRef
+    open_toolset = _m_6332.open_toolset
+    _m_77400 = importlib.import_module("modes.ptomni-v1.profile_reader")
+    ProfileReader = _m_77400.ProfileReader
 
     root = tmp_path / "profile"
     profile = fixture_session(root)

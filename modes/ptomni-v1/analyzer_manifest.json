@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "source": "modes/ptomni/pto_analyzer",
+  "source": "modes/ptomni-v1/pto_analyzer",
   "files": {
     "__init__.py": {
       "source_sha256": "c5b412a2b4d027341cd90a34160a8fe417076f4e3bc8a4b70281281d695496b8"

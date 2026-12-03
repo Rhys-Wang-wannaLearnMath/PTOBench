@@ -1,3 +1,4 @@
+import importlib
 import hashlib
 import json
 from pathlib import Path
@@ -57,7 +58,7 @@ def _persist_records(root, records):
 
 
 def test_prepare_declares_recoverable_run_and_analyzer_records(tmp_path, monkeypatch):
-    from modes.ptomni import runner
+    runner = importlib.import_module("modes.ptomni-v1.runner")
 
     request = _request(tmp_path)
     root = Path(request["context"]["session_root"])
@@ -75,7 +76,7 @@ def test_prepare_declares_recoverable_run_and_analyzer_records(tmp_path, monkeyp
 
 
 def test_run_initializes_host_and_collect_archives_round_records(tmp_path, monkeypatch):
-    from modes.ptomni import runner
+    runner = importlib.import_module("modes.ptomni-v1.runner")
 
     request = _request(tmp_path)
     root = Path(request["context"]["session_root"])
@@ -111,7 +112,7 @@ def test_run_initializes_host_and_collect_archives_round_records(tmp_path, monke
 
 
 def test_repeated_collect_recomputes_verification_and_preserves_source_change(tmp_path, monkeypatch):
-    from modes.ptomni import runner
+    runner = importlib.import_module("modes.ptomni-v1.runner")
 
     request = _request(tmp_path)
     root = Path(request["context"]["session_root"])
@@ -138,7 +139,7 @@ def test_repeated_collect_recomputes_verification_and_preserves_source_change(tm
 
 
 def test_run_stops_before_host_when_prepared_mode_source_changes(tmp_path, monkeypatch):
-    from modes.ptomni import runner
+    runner = importlib.import_module("modes.ptomni-v1.runner")
 
     request = _request(tmp_path)
     root = Path(request["context"]["session_root"])
@@ -157,8 +158,9 @@ def test_run_stops_before_host_when_prepared_mode_source_changes(tmp_path, monke
 
 
 def test_collect_fails_closed_on_symlinked_archive_without_touching_target(tmp_path, monkeypatch):
-    from modes.ptomni import runner
-    from modes.ptomni.wiki_reader import WikiError
+    runner = importlib.import_module("modes.ptomni-v1.runner")
+    _m_55432 = importlib.import_module("modes.ptomni-v1.wiki_reader")
+    WikiError = _m_55432.WikiError
 
     request = _request(tmp_path)
     root = Path(request["context"]["session_root"])
@@ -190,7 +192,7 @@ def test_collect_fails_closed_on_symlinked_archive_without_touching_target(tmp_p
     ("optimizer_exit", "curating", "incomplete_curator"),
 ])
 def test_collect_preserves_stop_and_recovery_status(tmp_path, monkeypatch, close_reason, round_status, expected):
-    from modes.ptomni import runner
+    runner = importlib.import_module("modes.ptomni-v1.runner")
 
     request = _request(tmp_path)
     request["close_reason"] = close_reason
@@ -211,7 +213,7 @@ def test_collect_preserves_stop_and_recovery_status(tmp_path, monkeypatch, close
 
 def test_readonly_archive_replaces_agent_owned_files_atomically(tmp_path, monkeypatch):
     import stat
-    from modes.ptomni import runner
+    runner = importlib.import_module("modes.ptomni-v1.runner")
 
     native_dir = tmp_path / "native"
     native_dir.mkdir()

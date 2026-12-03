@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """PTOmni method protocol entrypoint; the Host loop is added in later tasks."""
-import json
 import hashlib
+import importlib
+import json
 import os
 from pathlib import Path
 import sys
@@ -14,12 +15,18 @@ import isolation
 from modes._shared.adapters import BackendUnavailable, get_adapter
 from modes._shared.config import ConfigError, load_profile
 from modes._shared import provider, recording
-from modes.ptomni.contracts import CandidateRef, CaseRef, RunState
-from modes.ptomni.host import Host
-from modes.ptomni.records import Records, RecordsError
-from modes.ptomni.role_session import RoleSession
-from modes.ptomni.prompts import role_prompt
-from modes.ptomni.wiki_reader import WikiError, freeze_wiki, inventory, readonly, verify_wiki
+_contracts = importlib.import_module("modes.ptomni-v1.contracts")
+CandidateRef, CaseRef, RunState = _contracts.CandidateRef, _contracts.CaseRef, _contracts.RunState
+Host = importlib.import_module("modes.ptomni-v1.host").Host
+_records = importlib.import_module("modes.ptomni-v1.records")
+Records, RecordsError = _records.Records, _records.RecordsError
+RoleSession = importlib.import_module("modes.ptomni-v1.role_session").RoleSession
+role_prompt = importlib.import_module("modes.ptomni-v1.prompts").role_prompt
+_wiki_reader = importlib.import_module("modes.ptomni-v1.wiki_reader")
+WikiError, freeze_wiki, inventory, readonly, verify_wiki = (
+    _wiki_reader.WikiError, _wiki_reader.freeze_wiki, _wiki_reader.inventory,
+    _wiki_reader.readonly, _wiki_reader.verify_wiki,
+)
 
 
 class MethodError(ValueError):

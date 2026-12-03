@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 _basic_resources = importlib.import_module("modes.basic_wiki-tool.resources")
-_wiki_module = importlib.import_module("modes.ptomni.wiki_reader")
+_wiki_module = importlib.import_module("modes.ptomni-v1.wiki_reader")
 inventory, freeze_wiki = _wiki_module.inventory, _wiki_module.freeze_wiki
 
 
@@ -76,7 +76,7 @@ def test_wiki_reader_returns_bounded_hits_with_source_provenance(tmp_path):
     workspace = session / "workspaces/worker_000"
     workspace.mkdir(parents=True)
     manifest = freeze_wiki(source, session, workspace)
-    reader_module = importlib.import_module("modes.ptomni.wiki_reader")
+    reader_module = importlib.import_module("modes.ptomni-v1.wiki_reader")
     log = session / "method/ptomni/wiki_reads.jsonl"
     reader = reader_module.WikiReader(manifest, exposure_log=log)
 
@@ -99,7 +99,7 @@ def test_wiki_reader_reports_no_match_and_version_mismatch(tmp_path):
     session = tmp_path / "session"
     workspace = session / "workspaces/worker_000"
     workspace.mkdir(parents=True)
-    reader_module = importlib.import_module("modes.ptomni.wiki_reader")
+    reader_module = importlib.import_module("modes.ptomni-v1.wiki_reader")
     reader = reader_module.WikiReader(freeze_wiki(source, session, workspace))
 
     assert reader.search("nothing matches this query", {}, limit=2)["status"] == "no_match"
@@ -113,7 +113,7 @@ def test_wiki_reader_detects_snapshot_corruption(tmp_path):
     session = tmp_path / "session"
     workspace = session / "workspaces/worker_000"
     workspace.mkdir(parents=True)
-    reader_module = importlib.import_module("modes.ptomni.wiki_reader")
+    reader_module = importlib.import_module("modes.ptomni-v1.wiki_reader")
     reader = reader_module.WikiReader(freeze_wiki(source, session, workspace))
     snapshot = Path(reader.manifest["snapshot_path"])
     (snapshot / "topics/memory.md").chmod(0o640)
@@ -123,7 +123,7 @@ def test_wiki_reader_detects_snapshot_corruption(tmp_path):
 
 
 def test_prepare_freezes_wiki_and_declares_resource_archive(tmp_path):
-    runner = importlib.import_module("modes.ptomni.runner")
+    runner = importlib.import_module("modes.ptomni-v1.runner")
     session = tmp_path / "session"
     workspace = session / "workspaces/worker_000"
     workspace.mkdir(parents=True)
@@ -147,8 +147,12 @@ def test_prepare_freezes_wiki_and_declares_resource_archive(tmp_path):
 
 
 def test_host_only_passes_bounded_wiki_hits_to_lead_and_tuners(tmp_path):
-    from modes.ptomni.host import Host
-    from modes.ptomni.tests.test_host_round import FakeRoles, FakeRunner, setup as host_setup
+    _m_23114 = importlib.import_module("modes.ptomni-v1.host")
+    Host = _m_23114.Host
+    _m_93692 = importlib.import_module("modes.ptomni-v1.tests.test_host_round")
+    FakeRoles = _m_93692.FakeRoles
+    FakeRunner = _m_93692.FakeRunner
+    host_setup = _m_93692.setup
 
     data, root, records = host_setup.__wrapped__(tmp_path)
     source = tmp_path / "wiki"
@@ -171,8 +175,10 @@ def test_host_only_passes_bounded_wiki_hits_to_lead_and_tuners(tmp_path):
 
 
 def test_all_roles_can_query_the_same_read_only_wiki_tool(tmp_path):
-    from modes.ptomni.role_session import RoleSession
-    from modes.ptomni.tools import WIKI_SEARCH_SPEC
+    _m_95939 = importlib.import_module("modes.ptomni-v1.role_session")
+    RoleSession = _m_95939.RoleSession
+    _m_42295 = importlib.import_module("modes.ptomni-v1.tools")
+    WIKI_SEARCH_SPEC = _m_42295.WIKI_SEARCH_SPEC
 
     source = _wiki_source(tmp_path)
     session = tmp_path / "session"

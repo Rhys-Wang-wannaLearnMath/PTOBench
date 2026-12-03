@@ -1,3 +1,4 @@
+import importlib
 import copy
 import json
 import shutil
@@ -6,10 +7,17 @@ from pathlib import Path
 
 import pytest
 
-from modes.ptomni.contracts import EventRef, RoleOutput, RunState, WorkspaceRef
-from modes.ptomni.host import Host
-from modes.ptomni.records import Records
-from modes.ptomni.runner_adapter import RunnerOutcome
+_m_64780 = importlib.import_module("modes.ptomni-v1.contracts")
+EventRef = _m_64780.EventRef
+RoleOutput = _m_64780.RoleOutput
+RunState = _m_64780.RunState
+WorkspaceRef = _m_64780.WorkspaceRef
+_m_64487 = importlib.import_module("modes.ptomni-v1.host")
+Host = _m_64487.Host
+_m_76147 = importlib.import_module("modes.ptomni-v1.records")
+Records = _m_76147.Records
+_m_35827 = importlib.import_module("modes.ptomni-v1.runner_adapter")
+RunnerOutcome = _m_35827.RunnerOutcome
 
 
 FIXTURE = Path(__file__).parent / "fixtures/round_inputs.json"

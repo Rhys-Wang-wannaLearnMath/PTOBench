@@ -1,4 +1,5 @@
 from __future__ import annotations
+import importlib
 
 import hashlib
 import json
@@ -11,11 +12,18 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from modes.ptomni.pto_analyzer import ProfileRef, ProfileRefError, open_toolset
-from modes.ptomni.pto_analyzer.profile import ProfileArchive
-from modes.ptomni.pto_analyzer import toolset as toolset_module
-from modes.ptomni.pto_analyzer.diagnostics import schedule as schedule_module
-from modes.ptomni.pto_analyzer.diagnostics.common import DetailRecords
+_m_89314 = importlib.import_module("modes.ptomni-v1.pto_analyzer")
+ProfileRef = _m_89314.ProfileRef
+ProfileRefError = _m_89314.ProfileRefError
+open_toolset = _m_89314.open_toolset
+_m_26798 = importlib.import_module("modes.ptomni-v1.pto_analyzer.profile")
+ProfileArchive = _m_26798.ProfileArchive
+_m_23245 = importlib.import_module("modes.ptomni-v1.pto_analyzer")
+toolset_module = _m_23245.toolset
+_m_69635 = importlib.import_module("modes.ptomni-v1.pto_analyzer.diagnostics")
+schedule_module = _m_69635.schedule
+_m_53267 = importlib.import_module("modes.ptomni-v1.pto_analyzer.diagnostics.common")
+DetailRecords = _m_53267.DetailRecords
 
 
 ROOT = Path(__file__).parent
@@ -1055,7 +1063,8 @@ def beta():
         data = b"\n".join([header, row, row]) + b"\n"
         with tempfile.TemporaryDirectory() as temp:
             ref = fixture_session(Path(temp) / "single-pass", include={"pmu.csv"}, overrides={"pmu.csv": data})
-            with patch("modes.ptomni.pto_analyzer.diagnostics.common.csv.DictReader", wraps=csv.DictReader) as reader:
+            common_mod = importlib.import_module("modes.ptomni-v1.pto_analyzer.diagnostics.common")
+            with patch.object(common_mod.csv, "DictReader", wraps=csv.DictReader) as reader:
                 result = open_toolset("Compute", ref).call("compute_unit_activity")
             self.assertEqual(reader.call_count, 1)
             self.assertEqual(result["details"]["total_records"], 2)

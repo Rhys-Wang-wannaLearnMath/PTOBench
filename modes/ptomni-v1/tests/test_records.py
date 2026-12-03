@@ -4,7 +4,8 @@ from pathlib import Path
 
 import pytest
 
-from modes.ptomni.contracts import RunState
+_m_66839 = importlib.import_module("modes.ptomni-v1.contracts")
+RunState = _m_66839.RunState
 
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -12,8 +13,8 @@ FIXTURE = Path(__file__).parent / "fixtures/round_archive.json"
 
 
 def records_api():
-    assert (ROOT / "modes/ptomni/records.py").is_file(), "Task 4 Run Records are missing"
-    return importlib.import_module("modes.ptomni.records")
+    assert (ROOT / "modes/ptomni-v1/records.py").is_file(), "Task 4 Run Records are missing"
+    return importlib.import_module("modes.ptomni-v1.records")
 
 
 @pytest.fixture

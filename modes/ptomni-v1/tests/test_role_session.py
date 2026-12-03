@@ -1,3 +1,4 @@
+import importlib
 import json
 import os
 from pathlib import Path
@@ -8,9 +9,13 @@ import sys
 
 import pytest
 
-from modes.ptomni.contracts import WorkspaceRef
-from modes.ptomni.tools import (open_tool_session, static_tool_specs, tool_names_by_role,
-                                verify_source_identity)
+_m_63942 = importlib.import_module("modes.ptomni-v1.contracts")
+WorkspaceRef = _m_63942.WorkspaceRef
+_m_11496 = importlib.import_module("modes.ptomni-v1.tools")
+open_tool_session = _m_11496.open_tool_session
+static_tool_specs = _m_11496.static_tool_specs
+tool_names_by_role = _m_11496.tool_names_by_role
+verify_source_identity = _m_11496.verify_source_identity
 
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -175,7 +180,8 @@ PROFILE_EVENT = {
 
 def make_role_session(tmp_path, monkeypatch, script, *, timeout=5):
     from modes._shared import recording
-    from modes.ptomni.role_session import RoleSession
+    _m_24896 = importlib.import_module("modes.ptomni-v1.role_session")
+    RoleSession = _m_24896.RoleSession
 
     monkeypatch.setattr(recording, "host_settings", lambda profile: {})
     profile = recording.prepare_profile({
@@ -537,7 +543,8 @@ def test_host_sigterm_interrupts_agent_and_cleans_transport(tmp_path, monkeypatc
 def test_failed_agent_launch_is_audited_and_socket_is_removed(tmp_path, monkeypatch):
     script = fake_pi(tmp_path)
     environment(tmp_path, monkeypatch)
-    from modes.ptomni.role_session import RoleSession
+    _m_55403 = importlib.import_module("modes.ptomni-v1.role_session")
+    RoleSession = _m_55403.RoleSession
     from modes._shared import recording
     import isolation
 
@@ -575,8 +582,10 @@ def test_static_analyzer_specs_are_available_without_a_profile():
 
 
 def test_tool_session_is_opened_from_an_explicit_event(tmp_path):
-    from modes.ptomni.pto_analyzer.tests.test_toolset import fixture_session
-    from modes.ptomni.tools import AnalyzerToolAdapter
+    _m_14921 = importlib.import_module("modes.ptomni-v1.pto_analyzer.tests.test_toolset")
+    fixture_session = _m_14921.fixture_session
+    _m_34306 = importlib.import_module("modes.ptomni-v1.tools")
+    AnalyzerToolAdapter = _m_34306.AnalyzerToolAdapter
 
     session_root = tmp_path / "session"
     fixture_session(session_root)
@@ -591,7 +600,8 @@ def test_tool_session_is_opened_from_an_explicit_event(tmp_path):
 
 
 def test_role_session_rejects_profile_identity_mismatch():
-    from modes.ptomni.role_session import RoleSession
+    _m_69392 = importlib.import_module("modes.ptomni-v1.role_session")
+    RoleSession = _m_69392.RoleSession
 
     other = dict(PROFILE_EVENT, event_seq=2)
     with pytest.raises(ValueError, match="does not match the Host-selected Event"):

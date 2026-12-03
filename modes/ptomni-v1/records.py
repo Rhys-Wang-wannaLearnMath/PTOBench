@@ -8,7 +8,7 @@ from pathlib import Path, PurePosixPath
 import re
 import tempfile
 
-from modes.ptomni.contracts import (
+from .contracts import (
     AssemblerDecision, CandidateRef, ContractError, EventRef, ExperimentResult,
     RoundPlan, RunState, TUNERS, WorkspaceRef,
 )

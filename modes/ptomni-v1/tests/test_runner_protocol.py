@@ -10,12 +10,12 @@ import yaml
 
 
 ROOT = Path(__file__).resolve().parents[3]
-MODE = ROOT / "modes/ptomni"
+MODE = ROOT / "modes/ptomni-v1"
 
 
 def runner_module():
     assert (MODE / "runner.py").is_file(), "PTOmni method entrypoint is missing"
-    return importlib.import_module("modes.ptomni.runner")
+    return importlib.import_module("modes.ptomni-v1.runner")
 
 
 @pytest.fixture
@@ -65,10 +65,10 @@ def test_mode_definition_loads_through_generic_launcher(method_request, monkeypa
     monkeypatch.syspath_prepend(str(ROOT / "evaluator"))
     from launcher import methods
 
-    method = methods.load_method("ptomni")
+    method = methods.load_method("ptomni-v1")
     mode = yaml.safe_load((MODE / "mode.yaml").read_text())
 
-    assert mode["id"] == "ptomni"
+    assert mode["id"] == "ptomni-v1"
     assert mode["implemented"] is True
     assert mode["profile_strategy"] == "combined"
     assert method["path"] == str(MODE / "runner.py")

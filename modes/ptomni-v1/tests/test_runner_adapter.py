@@ -6,7 +6,10 @@ import sys
 
 import pytest
 
-from modes.ptomni.contracts import RoundPlan, RunState, WorkspaceRef
+_m_64780 = importlib.import_module("modes.ptomni-v1.contracts")
+RoundPlan = _m_64780.RoundPlan
+RunState = _m_64780.RunState
+WorkspaceRef = _m_64780.WorkspaceRef
 
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -15,8 +18,8 @@ RESULTS = Path(__file__).parent / "fixtures/ptobench_results.json"
 
 
 def adapter_api():
-    assert (ROOT / "modes/ptomni/runner_adapter.py").is_file(), "Task 5 RunnerAdapter is missing"
-    return importlib.import_module("modes.ptomni.runner_adapter")
+    assert (ROOT / "modes/ptomni-v1/runner_adapter.py").is_file(), "Task 5 RunnerAdapter is missing"
+    return importlib.import_module("modes.ptomni-v1.runner_adapter")
 
 
 @pytest.fixture

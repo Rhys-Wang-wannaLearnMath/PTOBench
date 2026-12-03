@@ -1,20 +1,20 @@
+import importlib
 import copy
 import json
 from pathlib import Path
 
 import pytest
 
-from modes.ptomni.contracts import (
-    AssemblerDecision,
-    CandidateRef,
-    ContractError,
-    EventRef,
-    ExperimentResult,
-    RoleOutput,
-    RoundPlan,
-    RunState,
-    WorkspaceRef,
-)
+_m_66839 = importlib.import_module("modes.ptomni-v1.contracts")
+AssemblerDecision = _m_66839.AssemblerDecision
+CandidateRef = _m_66839.CandidateRef
+ContractError = _m_66839.ContractError
+EventRef = _m_66839.EventRef
+ExperimentResult = _m_66839.ExperimentResult
+RoleOutput = _m_66839.RoleOutput
+RoundPlan = _m_66839.RoundPlan
+RunState = _m_66839.RunState
+WorkspaceRef = _m_66839.WorkspaceRef
 
 
 FIXTURE = Path(__file__).parent / "fixtures/contracts.json"

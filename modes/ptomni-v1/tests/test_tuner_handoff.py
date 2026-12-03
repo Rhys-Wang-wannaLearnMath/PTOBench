@@ -1,8 +1,13 @@
+import importlib
 import json
 from pathlib import Path
 
-from modes.ptomni.host import Host
-from modes.ptomni.tests.test_host_round import FakeRoles, FakeRunner, setup as host_setup
+_m_26438 = importlib.import_module("modes.ptomni-v1.host")
+Host = _m_26438.Host
+_m_55860 = importlib.import_module("modes.ptomni-v1.tests.test_host_round")
+FakeRoles = _m_55860.FakeRoles
+FakeRunner = _m_55860.FakeRunner
+host_setup = _m_55860.setup
 
 
 HANDOFF = {

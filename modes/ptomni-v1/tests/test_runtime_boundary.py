@@ -8,8 +8,11 @@ import sys
 
 import yaml
 
-from modes.ptomni.pto_analyzer import ProfileRef, open_toolset
-from modes.ptomni.pto_analyzer.tests.test_toolset import fixture_session
+_m_56958 = importlib.import_module("modes.ptomni-v1.pto_analyzer")
+ProfileRef = _m_56958.ProfileRef
+open_toolset = _m_56958.open_toolset
+_m_59148 = importlib.import_module("modes.ptomni-v1.pto_analyzer.tests.test_toolset")
+fixture_session = _m_59148.fixture_session
 
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -48,12 +51,12 @@ def test_generic_method_loader_accepts_ptomni_without_a_public_mode_branch(tmp_p
 
 
 def test_role_session_and_analyzer_transport_resources_are_mode_local():
-    mode = ROOT / "modes/ptomni"
+    mode = ROOT / "modes/ptomni-v1"
     for relative in ("role_session.py", "tools.py", "prompts.py", "analyzer_manifest.json",
                      "bridge/pi_analyzer.ts", "pto_analyzer/profile.py", "pto_analyzer/toolset.py"):
         assert (mode / relative).is_file()
     manifest = json.loads((mode / "analyzer_manifest.json").read_text())
-    assert manifest["source"] == "modes/ptomni/pto_analyzer"
+    assert manifest["source"] == "modes/ptomni-v1/pto_analyzer"
     assert len(manifest["specifications"]) == 9
 
 
@@ -64,7 +67,8 @@ from pathlib import Path
 root = Path({str(ROOT)!r})
 sys.path[:0] = [str(root / "modes/basic_wiki-tool"), str(root),
                 str(root / "evaluator"), str(root / "evaluator/tests")]
-import modes.ptomni.runner
+import importlib
+importlib.import_module("modes.ptomni-v1.runner")
 from analyzer_adapter import AnalyzerAdapter
 assert Path(sys.modules["analyzer_adapter"].__file__).resolve() == (\
     root / "modes/basic_wiki-tool/analyzer_adapter.py").resolve()
@@ -77,8 +81,8 @@ assert Path(sys.modules["analyzer_adapter"].__file__).resolve() == (\
 def test_host_toolserver_reads_an_explicit_source_profile_event(tmp_path):
     root = tmp_path / "session"
     profile_ref = fixture_session(root)
-    source = importlib.import_module("modes.ptomni.pto_analyzer")
-    assert Path(source.__file__).resolve().is_relative_to(ROOT / "modes/ptomni/pto_analyzer")
+    source = importlib.import_module("modes.ptomni-v1.pto_analyzer")
+    assert Path(source.__file__).resolve().is_relative_to(ROOT / "modes/ptomni-v1/pto_analyzer")
 
     tools = importlib.import_module("modes.basic_wiki-tool.tools")
 

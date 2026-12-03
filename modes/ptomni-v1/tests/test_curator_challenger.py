@@ -1,12 +1,20 @@
+import importlib
 import copy
 import json
 import pytest
 
-from modes.ptomni.contracts import RoleOutput
-from modes.ptomni.host import Host
-from modes.ptomni.tests.test_host_round import (FakeRoles, FakeRunner, curator_update,
-                                                 setup as round_setup)
-from modes.ptomni.tests.test_assembler import HANDOFF, _direct_decision
+_m_770 = importlib.import_module("modes.ptomni-v1.contracts")
+RoleOutput = _m_770.RoleOutput
+_m_28497 = importlib.import_module("modes.ptomni-v1.host")
+Host = _m_28497.Host
+_m_10209 = importlib.import_module("modes.ptomni-v1.tests.test_host_round")
+FakeRoles = _m_10209.FakeRoles
+FakeRunner = _m_10209.FakeRunner
+curator_update = _m_10209.curator_update
+round_setup = _m_10209.setup
+_m_90978 = importlib.import_module("modes.ptomni-v1.tests.test_assembler")
+HANDOFF = _m_90978.HANDOFF
+_direct_decision = _m_90978._direct_decision
 
 
 @pytest.fixture

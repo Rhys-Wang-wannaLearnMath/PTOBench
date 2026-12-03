@@ -1,12 +1,18 @@
+import importlib
 import json
 import hashlib
 from pathlib import Path
 
 import pytest
 
-from modes.ptomni.pto_analyzer.tests.test_toolset import fixture_session
-from modes.ptomni.tests.test_host_round import FakeRoles, FakeRunner, setup as round_setup
-from modes.ptomni.tools import tool_names_by_role
+_m_24733 = importlib.import_module("modes.ptomni-v1.pto_analyzer.tests.test_toolset")
+fixture_session = _m_24733.fixture_session
+_m_88216 = importlib.import_module("modes.ptomni-v1.tests.test_host_round")
+FakeRoles = _m_88216.FakeRoles
+FakeRunner = _m_88216.FakeRunner
+round_setup = _m_88216.setup
+_m_77685 = importlib.import_module("modes.ptomni-v1.tools")
+tool_names_by_role = _m_77685.tool_names_by_role
 
 
 def _add_profile_workspace(root):
@@ -21,7 +27,8 @@ def _add_profile_workspace(root):
 
 
 def test_analyzer_adapter_binds_explicit_profile_and_role_scope(tmp_path):
-    from modes.ptomni.analyzer_adapter import AnalyzerAdapter
+    _m_37318 = importlib.import_module("modes.ptomni-v1.analyzer_adapter")
+    AnalyzerAdapter = _m_37318.AnalyzerAdapter
 
     root = fixture_session(tmp_path).session_root
     _add_profile_workspace(root)
@@ -42,7 +49,8 @@ def test_analyzer_adapter_binds_explicit_profile_and_role_scope(tmp_path):
 
 
 def test_analyzer_adapter_rejects_profile_identity_and_invalid_registration(tmp_path):
-    from modes.ptomni.analyzer_adapter import AnalyzerAdapter
+    _m_15768 = importlib.import_module("modes.ptomni-v1.analyzer_adapter")
+    AnalyzerAdapter = _m_15768.AnalyzerAdapter
 
     root = fixture_session(tmp_path).session_root
     _add_profile_workspace(root)
@@ -60,8 +68,10 @@ def test_analyzer_adapter_rejects_profile_identity_and_invalid_registration(tmp_
 
 
 def test_tuner_analyzer_refreshes_after_own_profile(tmp_path, monkeypatch):
-    from modes.ptomni.pto_analyzer import open_toolset
-    from modes.ptomni.tools import RefreshingAnalyzerToolAdapter
+    _m_99240 = importlib.import_module("modes.ptomni-v1.pto_analyzer")
+    open_toolset = _m_99240.open_toolset
+    _m_76574 = importlib.import_module("modes.ptomni-v1.tools")
+    RefreshingAnalyzerToolAdapter = _m_76574.RefreshingAnalyzerToolAdapter
 
     initial_ref = fixture_session(tmp_path)
     root = initial_ref.session_root
@@ -77,8 +87,8 @@ def test_tuner_analyzer_refreshes_after_own_profile(tmp_path, monkeypatch):
         def call(self, name, args=None):
             return {"profile": self.profile, "name": name}
 
-    monkeypatch.setattr("modes.ptomni.tools.ProfileRef.from_event", lambda *_: object())
-    monkeypatch.setattr("modes.ptomni.tools.open_toolset", lambda *_: Refreshed())
+    monkeypatch.setattr(_m_76574.ProfileRef, "from_event", lambda *_: object())
+    monkeypatch.setattr(_m_76574, "open_toolset", lambda *_: Refreshed())
     adapter = RefreshingAnalyzerToolAdapter(initial, root, "worker_001")
 
     result = adapter.call("compute_mapping_check", {})
@@ -88,15 +98,18 @@ def test_tuner_analyzer_refreshes_after_own_profile(tmp_path, monkeypatch):
 
 def test_analyzer_manifest_records_mode_local_source_and_routes():
     manifest = json.loads((Path(__file__).parents[1] / "analyzer_manifest.json").read_text())
-    assert manifest["source"] == "modes/ptomni/pto_analyzer"
+    assert manifest["source"] == "modes/ptomni-v1/pto_analyzer"
     assert set(manifest["roles"]) == {"Compute", "Dataflow", "Schedule"}
     assert sum(len(value) for value in manifest["roles"].values()) == 9
 
 
 def test_host_gives_each_tuner_only_its_shared_profile_tool_scope(tmp_path):
-    from modes.ptomni.contracts import EventRef
-    from modes.ptomni.host import Host
-    from modes.ptomni.runner_adapter import RunnerOutcome
+    _m_96183 = importlib.import_module("modes.ptomni-v1.contracts")
+    EventRef = _m_96183.EventRef
+    _m_33084 = importlib.import_module("modes.ptomni-v1.host")
+    Host = _m_33084.Host
+    _m_65655 = importlib.import_module("modes.ptomni-v1.runner_adapter")
+    RunnerOutcome = _m_65655.RunnerOutcome
 
     data, root, records = round_setup.__wrapped__(tmp_path)
     digest = data["run_state"]["current_candidate"]["candidate_sha256"]

@@ -1,11 +1,14 @@
+import importlib
 import hashlib
 import json
 from pathlib import Path
 
 import pytest
 
-from modes.ptomni.contracts import EventRef
-from modes.ptomni.pto_analyzer.tests.test_toolset import fixture_session
+_m_66839 = importlib.import_module("modes.ptomni-v1.contracts")
+EventRef = _m_66839.EventRef
+_m_28458 = importlib.import_module("modes.ptomni-v1.pto_analyzer.tests.test_toolset")
+fixture_session = _m_28458.fixture_session
 
 
 def _event_ref(root):
@@ -28,7 +31,8 @@ def _event_ref(root):
 
 
 def test_profile_reader_is_bound_to_event_and_returns_bounded_provenance(tmp_path):
-    from modes.ptomni.profile_reader import ProfileReader
+    _m_39819 = importlib.import_module("modes.ptomni-v1.profile_reader")
+    ProfileReader = _m_39819.ProfileReader
 
     root = tmp_path / "session"
     profile = fixture_session(root)
@@ -54,7 +58,9 @@ def test_profile_reader_is_bound_to_event_and_returns_bounded_provenance(tmp_pat
 
 
 def test_profile_reader_rejects_unbound_events_and_unsafe_selectors(tmp_path):
-    from modes.ptomni.profile_reader import ProfileReadError, ProfileReader
+    _m_51982 = importlib.import_module("modes.ptomni-v1.profile_reader")
+    ProfileReadError = _m_51982.ProfileReadError
+    ProfileReader = _m_51982.ProfileReader
 
     root = tmp_path / "session"
     fixture_session(root)
@@ -69,7 +75,8 @@ def test_profile_reader_rejects_unbound_events_and_unsafe_selectors(tmp_path):
 
 
 def test_profile_reader_reports_empty_missing_and_corrupt_artifacts(tmp_path):
-    from modes.ptomni.profile_reader import ProfileReader
+    _m_51263 = importlib.import_module("modes.ptomni-v1.profile_reader")
+    ProfileReader = _m_51263.ProfileReader
 
     empty_root = tmp_path / "empty"
     fixture_session(empty_root, include={"perf_hints.log"}, overrides={"perf_hints.log": b""})
@@ -91,7 +98,8 @@ def test_profile_reader_reports_empty_missing_and_corrupt_artifacts(tmp_path):
 
 
 def test_profile_reader_paginates_matching_artifacts_without_exposing_roots(tmp_path):
-    from modes.ptomni.profile_reader import ProfileReader
+    _m_71238 = importlib.import_module("modes.ptomni-v1.profile_reader")
+    ProfileReader = _m_71238.ProfileReader
 
     root = tmp_path / "session"
     fixture_session(root, include={"deps.json", "chip_swimlane_records.json"})
@@ -113,7 +121,8 @@ def test_profile_reader_paginates_matching_artifacts_without_exposing_roots(tmp_
 
 
 def test_profile_reader_tool_exposes_only_authorized_events_and_audits_calls(tmp_path):
-    from modes.ptomni.profile_reader import ProfileReaderToolAdapter
+    _m_71706 = importlib.import_module("modes.ptomni-v1.profile_reader")
+    ProfileReaderToolAdapter = _m_71706.ProfileReaderToolAdapter
 
     root = tmp_path / "session"
     fixture_session(root)
@@ -137,7 +146,8 @@ def test_profile_reader_tool_exposes_only_authorized_events_and_audits_calls(tmp
 def test_tuner_profile_reader_discovers_new_profile_from_its_workspace(tmp_path):
     import shutil
 
-    from modes.ptomni.profile_reader import TunerProfileReaderToolAdapter
+    _m_49672 = importlib.import_module("modes.ptomni-v1.profile_reader")
+    TunerProfileReaderToolAdapter = _m_49672.TunerProfileReaderToolAdapter
 
     root = tmp_path / "session"
     fixture_session(root)

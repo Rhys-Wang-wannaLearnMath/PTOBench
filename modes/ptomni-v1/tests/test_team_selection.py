@@ -1,16 +1,22 @@
+import importlib
 import copy
 import json
 from pathlib import Path
 
 import pytest
 
-from modes.ptomni.contracts import RunState
-from modes.ptomni.host import Host
-from modes.ptomni.prompts import role_prompt
-from modes.ptomni.records import Records
-from modes.ptomni.tests.test_host_round import (
-    FakeRoles, FakeRunner, bind_candidate_fixture,
-)
+_m_66839 = importlib.import_module("modes.ptomni-v1.contracts")
+RunState = _m_66839.RunState
+_m_37572 = importlib.import_module("modes.ptomni-v1.host")
+Host = _m_37572.Host
+_m_3813 = importlib.import_module("modes.ptomni-v1.prompts")
+role_prompt = _m_3813.role_prompt
+_m_88347 = importlib.import_module("modes.ptomni-v1.records")
+Records = _m_88347.Records
+_m_20572 = importlib.import_module("modes.ptomni-v1.tests.test_host_round")
+FakeRoles = _m_20572.FakeRoles
+FakeRunner = _m_20572.FakeRunner
+bind_candidate_fixture = _m_20572.bind_candidate_fixture
 
 
 FIXTURE = Path(__file__).parent / "fixtures/round_inputs.json"
@@ -122,7 +128,8 @@ def test_assembler_prompt_avoids_unbounded_session_scanning():
 
 
 def test_role_timeout_is_a_supported_stage_status():
-    from modes.ptomni.contracts import RoleOutput
+    _m_6287 = importlib.import_module("modes.ptomni-v1.contracts")
+    RoleOutput = _m_6287.RoleOutput
 
     assert RoleOutput.from_dict({"role": "Assembler", "status": "timed_out",
                                  "structured_output": None, "stdout": "", "stderr": "timeout",

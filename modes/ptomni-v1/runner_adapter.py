@@ -15,7 +15,7 @@ import subprocess
 import sys
 from typing import Any, Sequence
 
-from modes.ptomni.contracts import (
+from .contracts import (
     CandidateRef,
     ContractError,
     EventRef,
