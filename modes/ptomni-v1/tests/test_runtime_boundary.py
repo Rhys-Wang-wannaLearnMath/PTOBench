@@ -84,7 +84,7 @@ def test_host_toolserver_reads_an_explicit_source_profile_event(tmp_path):
     source = importlib.import_module("modes.ptomni-v1.pto_analyzer")
     assert Path(source.__file__).resolve().is_relative_to(ROOT / "modes/ptomni-v1/pto_analyzer")
 
-    tools = importlib.import_module("modes.basic_wiki-tool.tools")
+    tools = importlib.import_module("modes.ptomni-v1.tool_server")
 
     class ProfileBoundAdapter:
         def __init__(self):

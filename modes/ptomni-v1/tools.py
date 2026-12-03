@@ -161,8 +161,9 @@ class RefreshingAnalyzerToolAdapter(AnalyzerToolAdapter):
 
 
 def tool_server_type():
-    """Reuse Basic's already-tested Unix socket protocol implementation."""
-    return importlib.import_module("modes.basic_wiki-tool.tools").ToolServer
+    """Return mode-local Unix socket ToolServer implementation."""
+    from .tool_server import ToolServer
+    return ToolServer
 
 
 class CombinedAnalyzerToolAdapter:
@@ -193,4 +194,5 @@ class CombinedAnalyzerToolAdapter:
 
 
 def interrupt_unfinished(log_root: str | Path) -> None:
-    importlib.import_module("modes.basic_wiki-tool.tools").interrupt_unfinished(log_root)
+    from .tool_server import interrupt_unfinished as _interrupt
+    _interrupt(log_root)

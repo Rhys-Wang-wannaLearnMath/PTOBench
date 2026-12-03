@@ -8,10 +8,10 @@ import pytest
 
 MODE = Path(__file__).resolve().parents[1]
 ROOT = MODE.parents[1]
-for entry in (str(ROOT), str(ROOT / 'evaluator'), str(ROOT / 'evaluator/tests')):
+for entry in (str(Path(__file__).resolve().parent), str(ROOT), str(ROOT / 'evaluator'), str(ROOT / 'evaluator/tests')):
     if entry not in sys.path:
         sys.path.insert(0, entry)
-from modes.ptomni.pto_analyzer.tests.test_toolset import fixture_session
+from fixture_support import fixture_session
 
 
 @pytest.fixture(autouse=True)

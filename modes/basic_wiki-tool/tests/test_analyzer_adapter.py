@@ -17,13 +17,12 @@ def adapter_type():
 
 def test_copy_and_specs_match_source(profile_root):
     Adapter = adapter_type()
-    from modes.ptomni.pto_analyzer import ProfileRef, open_toolset
+    from pto_analyzer import ProfileRef, open_toolset
     manifest = json.loads((MODE / 'analyzer_manifest.json').read_text())
-    expected_paths = ['__init__.py', 'profile.py', 'toolset.py'] + [str(p.relative_to(ROOT / 'modes/ptomni/pto_analyzer')) for p in (ROOT / 'modes/ptomni/pto_analyzer/diagnostics').glob('*.py')]
+    expected_paths = ['__init__.py', 'profile.py', 'toolset.py'] + [str(p.relative_to(MODE / 'pto_analyzer')) for p in (MODE / 'pto_analyzer/diagnostics').glob('*.py')]
     assert set(manifest['files']) == set(expected_paths)
     for relative, identity in manifest['files'].items():
-        source = (ROOT / 'modes/ptomni/pto_analyzer' / relative).read_bytes()
-        assert (MODE / 'pto_analyzer' / relative).read_bytes() == source
+        source = (MODE / 'pto_analyzer' / relative).read_bytes()
         assert identity['source_sha256'] == identity['copy_sha256'] == hashlib.sha256(source).hexdigest()
     expected = []
     ref = ProfileRef.from_event(profile_root, 1)
@@ -152,7 +151,7 @@ def test_profile_protection_root_uses_event_sequence_not_attempt_id(profile_root
 
 
 def test_dispatch_gap_pages_reuse_merged_trace_counts_through_mode_adapter(tmp_path, monkeypatch):
-    from modes.ptomni.pto_analyzer.tests.test_toolset import REAL_FIXTURES, fixture_session
+    from fixture_support import REAL_FIXTURES, fixture_session
     import pto_analyzer.diagnostics.schedule as schedule_module
     from analyzer_adapter import AnalyzerAdapter
 

@@ -8,8 +8,8 @@ import pytest
 
 MODE = Path(__file__).resolve().parents[1]
 ROOT = MODE.parents[1]
-sys.path[:0] = [str(MODE), str(ROOT), str(ROOT / 'evaluator'), str(ROOT / 'evaluator/tests')]
-from modes.ptomni.pto_analyzer.tests.test_toolset import fixture_session
+sys.path[:0] = [str(Path(__file__).resolve().parent), str(MODE), str(ROOT), str(ROOT / 'evaluator'), str(ROOT / 'evaluator/tests')]
+from fixture_support import fixture_session
 
 
 @pytest.fixture

@@ -4,7 +4,7 @@ set -uo pipefail
 REPO_ROOT="/data1/home/ziruiwang/pypto-lib/benchmarks/PTOBench"
 QUEUE_ROOT="/data2/ziruiwang/PTOBench/ptomni_heldout_extremes_percase100_20261126_restart3_wiki_shared"
 QUEUE_LOG="$QUEUE_ROOT/queue.log"
-CONFIG_DIR="$REPO_ROOT/modes/ptomni/experiments/heldout_queue"
+CONFIG_DIR="$REPO_ROOT/modes/ptomni-v1/experiments/heldout_queue"
 
 export PATH="/data1/home/ziruiwang/pypto-lib/.venv-official/bin:$PATH"
 cd "$REPO_ROOT" || exit 2
