@@ -62,7 +62,9 @@ class GuardServer:
         self._lock, self._stop = threading.Lock(), threading.Event()
         self._stagnant_streak = self._last_eval_seq = 0
         self._sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-        self._sock.bind(str(self.path))
+        dir_fd = os.open(self.path.parent, os.O_RDONLY | os.O_DIRECTORY)
+        try: self._sock.bind(f"/proc/self/fd/{dir_fd}/{self.path.name}")
+        finally: os.close(dir_fd)
         os.chown(self.path, -1, grp.getgrnam("ptobench-share").gr_gid); self.path.chmod(0o660)
         self._sock.listen(16); self._sock.settimeout(0.25)
         self._thread = threading.Thread(target=self._serve, name="ptomni-guard", daemon=True)

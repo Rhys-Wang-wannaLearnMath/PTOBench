@@ -414,3 +414,27 @@ console.log(JSON.stringify({{ tools, hooks }}));
         s_api.close()
         shutil.rmtree(transport_dir, ignore_errors=True)
 
+
+def test_guard_server_binds_long_unix_socket_path_over_108_bytes(tmp_path, monkeypatch):
+    guard_mod = importlib.import_module("modes.ptomni.guard_service")
+    monkeypatch.setattr(guard_mod.grp, "getgrnam", lambda _: SimpleNamespace(gr_gid=os.getgid()))
+    monkeypatch.setattr(guard_mod.os, "chown", lambda *a: None)
+
+    deep = tmp_path / ("very_long_segment_" * 6)
+    root, ws = _make_session(deep)
+    sock = root / "agent/ptomni-guard.sock"
+    assert len(str(sock).encode("utf-8")) > 108
+    server = guard_mod.GuardServer(root, ws, sock, root / "method/ptomni")
+    try:
+        assert sock.is_socket()
+        # Connect via /proc/self/fd too since client path > 108 bytes.
+        fd = os.open(sock.parent, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            reply = _exchange(Path(f"/proc/self/fd/{fd}/{sock.name}"), {"action": "registered", "names": ["restore_champion"], "active_names": ["restore_champion"]})
+        finally:
+            os.close(fd)
+        assert reply["ok"] is True
+    finally:
+        server.close()
+
+
