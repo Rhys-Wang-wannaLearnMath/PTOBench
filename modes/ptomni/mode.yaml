@@ -1,0 +1,6 @@
+schema_version: 2
+id: ptomni
+implemented: true
+description: Lightweight self-contained full-stack Pi optimization mode.
+entrypoint: runner.py
+profile_strategy: combined
