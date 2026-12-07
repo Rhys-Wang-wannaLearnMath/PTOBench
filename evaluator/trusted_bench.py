@@ -374,7 +374,11 @@ def _run_l2_prestaged(
         try:
             # Pre-stage all tensors in HBM strictly outside the timing loop.
             for spec in tensor_specs:
-                init = tensors[spec.name] if spec.direction in ("in", "inout") else None
+                init = (
+                    tensors[spec.name]
+                    if (spec.direction in ("in", "inout") or spec.name in reset_names)
+                    else None
+                )
                 dev_tensors[spec.name] = worker.alloc_tensor(tuple(spec.shape), spec.dtype, init=init)
 
             ordered = gr._ordered_args(
@@ -771,6 +775,13 @@ def install_runner_hooks(
         if reset_input_names:
             reset_set.update(reset_input_names)
         snap = orig_snap(tensor_specs, tensors, reset_input_names=reset_input_names)
+        # Snapshot case-declared initial_state tensors even when compiler-stamped `in`/`out` (0 `inout` params).
+        if os.environ.get("PYPTO_BENCH_RESET_INPUTS", "").strip() == "each_launch" and reset_set:
+            snap = dict(snap) if snap else {}
+            for spec in tensor_specs:
+                if spec.name in reset_set and spec.name in tensors and spec.name not in snap:
+                    snap[spec.name] = tensors[spec.name].detach().clone()
+            snap = snap or None
         if snap:
             reset_set.update(snap.keys())
         return snap

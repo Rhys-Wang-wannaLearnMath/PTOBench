@@ -701,6 +701,67 @@ host_orch._pypto_distributed_entry = True
             gr._run_benchmark_l3(None, [x_spec], tensors, {}, None, 1, 1)
         self.assertEqual(captured_reset.get("names"), {"kv_cache", "scratch_buf"})
 
+    def test_l2_all_out_initial_state_snapshotted_allocated_and_restored(self):
+        # Regression: L2 cases whose case.json initial_state tensors are all compiler-stamped `out`
+        # (e.g. deepseek_v4.indexer_compressor_pro) have zero `inout` params, so golden.runner's
+        # _launch_reset_snapshot returned None -> before_launch=None and alloc_tensor(init=None).
+        import golden.runner as gr
+
+        specs = [
+            _make_spec("kv", (4,), torch.float32, "out"),
+            _make_spec("kv_state", (4,), torch.float32, "out"),
+        ]
+        tensors = {
+            "kv": torch.zeros(4, dtype=torch.float32),
+            "kv_state": torch.zeros(4, dtype=torch.float32),
+        }
+
+        class _FakeCompiled:
+            runtime_name = "tensormap_and_ringbuffer"
+            runtime_config = {}
+
+            @staticmethod
+            def run_handle(kv_dt, state_dt, config=None):
+                assert torch.equal(state_dt.buf, torch.zeros(4, dtype=torch.float32)), f"state dirty: {state_dt.buf}"
+                state_dt.buf.add_(7.0)
+                kv_dt.buf.copy_(state_dt.buf)
+
+        audit_calls = []
+
+        def audit_validate(t_specs, audit_tensors, scalar_eff, round_idx):
+            audit_calls.append(round_idx)
+            assert torch.equal(audit_tensors["kv"], torch.full((4,), 7.0))
+            assert torch.equal(audit_tensors["kv_state"], torch.full((4,), 7.0))
+
+        with (
+            mock.patch.dict("os.environ", {"PYPTO_BENCH_RESET_INPUTS": "each_launch"}),
+            mock.patch.object(tb, "bootstrap", return_value=True),
+            mock.patch("pypto.runtime.ChipWorker", _FakeChipWorker),
+            mock.patch.object(tb._BRIDGE, "begin_round"),
+            mock.patch.object(tb._BRIDGE, "end_round"),
+            mock.patch.object(tb._BRIDGE, "device_memset", return_value=False),
+            mock.patch.object(tb._BRIDGE, "device_sync"),
+            tb.install_runner_hooks(
+                reset_input_names=["kv_state"],
+                output_canary_bytes={"kv": 0x5A, "kv_state": 0x00},
+                audit_round=0,
+                audit_validate=audit_validate,
+            ),
+        ):
+            snap = gr._launch_reset_snapshot(specs, tensors)
+            self.assertIsNotNone(snap)
+            self.assertIn("kv_state", snap)
+            # Simulate Pass 1 mutating host tensors in place before Pass 2 benchmark loop.
+            tensors["kv_state"].fill_(99.0)
+            gr._restore_launch_snapshot(tensors, snap)
+            self.assertTrue(torch.equal(tensors["kv_state"], torch.zeros(4, dtype=torch.float32)))
+            gr._run_benchmark(
+                _FakeCompiled(), specs, tensors, {}, cfg=None,
+                rounds=3, warmup=2,
+                before_launch=lambda: gr._restore_launch_snapshot(tensors, snap),
+            )
+        self.assertEqual(audit_calls, [0, 2])
+
 
 if __name__ == "__main__":
     unittest.main()
