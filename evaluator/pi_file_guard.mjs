@@ -102,6 +102,11 @@ function blocked(candidate, cwd, privateRoots, privateFiles) {
 
 export default function (pi) {
   pi.on('tool_call', (event, context) => {
+    // Raise Pi's default 150s bash timeout to 1800s when omitted (multi-card L3 runs >150s).
+    if (event.toolName === 'bash' && event.input && event.input.timeout == null) {
+      event.input.timeout = 1800;
+      return undefined;
+    }
     if (!fileTools.has(event.toolName)) return undefined;
 
     const envPrivateRoots = [
