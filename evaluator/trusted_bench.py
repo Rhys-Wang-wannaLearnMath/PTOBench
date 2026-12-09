@@ -335,6 +335,128 @@ def _rank_sliced_param_names(compiled: Any, specs: list[Any], world_size: int) -
     return referenced - disqualified
 
 
+def _replicated_input_param_names(
+    compiled: Any,
+    specs: list[Any],
+    world_size: int,
+    excluded_names: set[str],
+) -> set[str]:
+    """Return read-only L3 input names passed whole (un-sliced) into every per-rank dispatch.
+
+    These tensors (e.g. 670 MB shared weights in CP2/CP4/CP8 cases) lack a leading
+    ``world_size`` dimension, so ``_rank_sliced_param_names`` skips them. Without
+    per-rank HBM pre-staging, ``simpler`` re-uploads them over PCIe inside
+    ``chip.run.bind.args`` on every round, causing massive cross-rank launch skew.
+    """
+    if world_size <= 1:
+        return set()
+    orch_path = Path(compiled.output_dir) / "orchestration" / "host_orch.py"
+    if not orch_path.is_file():
+        return set()
+    try:
+        tree = ast.parse(orch_path.read_text(encoding="utf-8"))
+    except (OSError, SyntaxError):
+        return set()
+
+    entry_name: str | None = None
+    for node in tree.body:
+        if isinstance(node, ast.Assign):
+            for target in node.targets:
+                if (
+                    isinstance(target, ast.Attribute)
+                    and target.attr == "_pypto_distributed_entry"
+                    and isinstance(target.value, ast.Name)
+                ):
+                    entry_name = target.value.id
+                    break
+    entry_fn: ast.FunctionDef | None = None
+    for node in tree.body:
+        if isinstance(node, ast.FunctionDef) and (entry_name is None or node.name == entry_name):
+            entry_fn = node
+            if node.name == entry_name:
+                break
+    if entry_fn is None:
+        return set()
+
+    # Locate the unique `for <rank_var> in range(...):` loop containing a single `_submit_chip(..., <rank_var>)`.
+    submit_loops: list[ast.For] = []
+    for node in ast.walk(entry_fn):
+        if not (isinstance(node, ast.For) and isinstance(node.target, ast.Name)):
+            continue
+        if not (
+            isinstance(node.iter, ast.Call)
+            and isinstance(node.iter.func, ast.Name)
+            and node.iter.func.id == "range"
+        ):
+            continue
+        rank_var = node.target.id
+        submits = [
+            call
+            for call in ast.walk(node)
+            if isinstance(call, ast.Call)
+            and isinstance(call.func, ast.Name)
+            and call.func.id == "_submit_chip"
+        ]
+        if (
+            len(submits) == 1
+            and len(submits[0].args) >= 5
+            and isinstance(submits[0].args[4], ast.Name)
+            and submits[0].args[4].id == rank_var
+        ):
+            submit_loops.append(node)
+    if len(submit_loops) != 1:
+        return set()
+    rank_loop = submit_loops[0]
+    loop_nodes = set(ast.walk(rank_loop))
+
+    candidate_names = {
+        spec.name
+        for spec in specs
+        if hasattr(spec, "shape")
+        and getattr(spec, "direction", None) == "in"
+        and spec.name not in excluded_names
+    }
+    if not candidate_names:
+        return set()
+
+    parents: dict[int, ast.AST] = {}
+    for parent in ast.walk(entry_fn):
+        for child in ast.iter_child_nodes(parent):
+            parents[id(child)] = parent
+
+    referenced: set[str] = set()
+    disqualified: set[str] = set()
+    for node in ast.walk(entry_fn):
+        if not (
+            isinstance(node, ast.Subscript)
+            and isinstance(node.value, ast.Name)
+            and node.value.id == "tensors"
+            and isinstance(node.slice, ast.Constant)
+            and isinstance(node.slice.value, str)
+        ):
+            continue
+        base = _strip_ssa(node.slice.value)
+        if base not in candidate_names:
+            continue
+        parent = parents.get(id(node))
+        if isinstance(parent, ast.Attribute) and parent.value is node and parent.attr == "shape":
+            continue
+        referenced.add(base)
+        # Must be strictly inside rank_loop as the direct 2nd arg of `make_tensor_arg(orch._worker, tensors[...])`.
+        is_direct_make_arg = (
+            node in loop_nodes
+            and isinstance(parent, ast.Call)
+            and isinstance(parent.func, ast.Name)
+            and parent.func.id == "make_tensor_arg"
+            and len(parent.args) == 2
+            and parent.args[1] is node
+        )
+        if not is_direct_make_arg:
+            disqualified.add(base)
+
+    return referenced - disqualified
+
+
 def _audit_round_set(rounds: int, audit_round: int | None) -> set[int]:
     targets = {rounds - 1}
     if audit_round is not None and 0 <= int(audit_round) < rounds:
@@ -475,6 +597,7 @@ def _run_l3_prestaged(
     dist_cfg = getattr(cfg, "distributed_config", None)
     world_size = len(dist_cfg.device_ids) if dist_cfg is not None else 1
     stackable_names = _rank_sliced_param_names(compiled, specs, world_size)
+    replicated_names = _replicated_input_param_names(compiled, specs, world_size, stackable_names | reset_names)
     audit_targets = _audit_round_set(rounds, audit_round)
     audit_validated: list[int] = []
     eff_samples: list[float] = []
@@ -489,6 +612,12 @@ def _run_l3_prestaged(
         reset_persistent_windows=True,
     ) as rt:
         stacked_handles: dict[str, Any] = {}
+        replicated_allocs: list[tuple[int, Any]] = []
+        replicated_by_id: dict[int, tuple[Any, ...]] = {}
+        patched_globals: dict[str, Any] | None = None
+        orig_make_tensor_arg: Any = None
+        orig_submit_chip: Any = None
+        rank_state = [0]
         canary_hosts: dict[str, torch.Tensor] = {}
         try:
             can_stack = hasattr(rt, "alloc_stacked_tensor") and hasattr(rt, "copy_stacked_from")
@@ -500,7 +629,60 @@ def _run_l3_prestaged(
                         stacked_handles[spec.name] = gr._alloc_empty_stacked_tensor(rt, spec)
                     else:
                         stacked_handles[spec.name] = rt.alloc_stacked_tensor(tensors[spec.name])
-                pre_staged = bool(stacked_handles)
+
+            # Pre-stage read-only replicated inputs per rank so multi-card CP cases
+            # never re-upload hundreds of MB over PCIe inside `chip.run.bind.args`.
+            entry_fn = getattr(rt, "_states", {}).get(compiled, {}).get("entry_fn")
+            can_replicate = (
+                bool(replicated_names)
+                and hasattr(rt, "alloc_tensor")
+                and hasattr(rt, "free_tensor")
+                and entry_fn is not None
+                and isinstance(getattr(entry_fn, "__globals__", None), dict)
+                and "make_tensor_arg" in entry_fn.__globals__
+                and "_submit_chip" in entry_fn.__globals__
+            )
+            if can_replicate:
+                for spec in tensor_specs:
+                    if spec.name not in replicated_names:
+                        continue
+                    host_orig = tensors[spec.name]
+                    host_init = host_orig.contiguous()
+                    shards = []
+                    for wid in range(world_size):
+                        dt = rt.alloc_tensor(spec.shape, spec.dtype, init=host_init, worker_id=wid)
+                        replicated_allocs.append((wid, dt))
+                        shards.append(dt)
+                    replicated_by_id[id(host_orig)] = tuple(shards)
+                if replicated_by_id:
+                    patched_globals = entry_fn.__globals__
+                    orig_make_tensor_arg = patched_globals["make_tensor_arg"]
+                    orig_submit_chip = patched_globals["_submit_chip"]
+
+                    def _wrapped_make_tensor_arg(worker: Any, arg: Any) -> Any:
+                        if isinstance(arg, torch.Tensor):
+                            shards_t = replicated_by_id.get(id(arg))
+                            if shards_t is not None:
+                                r_idx = rank_state[0]
+                                if not (0 <= r_idx < len(shards_t)):
+                                    raise RuntimeError(
+                                        f"Replicated pre-staged rank index {r_idx} out of range [0, {len(shards_t)})"
+                                    )
+                                arg = shards_t[r_idx]
+                        return orig_make_tensor_arg(worker, arg)
+
+                    def _wrapped_submit_chip(orch: Any, callable_id: Any, task_args: Any, config: Any, worker: Any) -> Any:
+                        if worker != rank_state[0]:
+                            raise RuntimeError(
+                                f"Replicated pre-staged rank mismatch: expected worker={rank_state[0]}, got {worker!r}"
+                            )
+                        rank_state[0] += 1
+                        return orig_submit_chip(orch, callable_id, task_args, config, worker)
+
+                    patched_globals["make_tensor_arg"] = _wrapped_make_tensor_arg
+                    patched_globals["_submit_chip"] = _wrapped_submit_chip
+
+            pre_staged = bool(stacked_handles or replicated_by_id)
 
             ordered = gr._ordered_args(
                 specs, tensors, scalar_specs_eff, ctypes_scalars=False, overrides=stacked_handles
@@ -534,6 +716,7 @@ def _run_l3_prestaged(
                     else:
                         _poison_host_tensor(tensors[spec.name], byte_val)
 
+                rank_state[0] = 0
                 t0 = time.perf_counter_ns()
                 _BRIDGE.begin_round(r)
                 try:
@@ -557,6 +740,14 @@ def _run_l3_prestaged(
                         audit_validate(tensor_specs, audit_tensors, scalar_specs_eff, m_idx)
                         audit_validated.append(m_idx)
         finally:
+            if patched_globals is not None:
+                patched_globals["make_tensor_arg"] = orig_make_tensor_arg
+                patched_globals["_submit_chip"] = orig_submit_chip
+            for wid, dt in replicated_allocs:
+                try:
+                    rt.free_tensor(dt, worker_id=wid)
+                except Exception:
+                    pass
             for name, st in stacked_handles.items():
                 try:
                     rt.free_stacked_tensor(st)

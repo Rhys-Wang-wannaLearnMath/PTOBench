@@ -762,6 +762,124 @@ host_orch._pypto_distributed_entry = True
             )
         self.assertEqual(audit_calls, [0, 2])
 
+    def test_l3_replicated_readonly_inputs_prestaged_per_rank_and_cleaned_up(self):
+        # Regression: L3 CP2/CP4/CP8 cases pass hundreds of MB of shared read-only weights
+        # (without a leading world_size dim) directly to `make_tensor_arg(orch._worker, tensors["w__ssa_v0"])`.
+        # `_run_l3_prestaged` must pre-stage them once per rank outside the timing loop and restore globals/free in finally.
+        import tempfile, types
+        from pathlib import Path
+
+        specs = [
+            _make_spec("x_hc", (2, 4), torch.float32, "in"),
+            _make_spec("wq_b", (4, 4), torch.float32, "in"),
+            _make_spec("x_out", (2, 4), torch.float32, "out"),
+        ]
+        tensors = {
+            "x_hc": torch.arange(8, dtype=torch.float32).reshape(2, 4),
+            "wq_b": torch.ones((4, 4), dtype=torch.float32) * 3.0,
+            "x_out": torch.zeros((2, 4), dtype=torch.float32),
+        }
+
+        host_orch_src = """
+def make_tensor_arg(worker, arg):
+    return ("wire", arg)
+
+def _submit_chip(orch, cid, ta, config, worker):
+    orch.submits.append((worker, list(ta)))
+
+def cp_entry(orch, _args, config, *, tensors, callables, sub_ids, _keep, world_size, _domain_provider=None):
+    for rank__idx_v0 in range(0, world_size, 1):
+        tensors["t0"] = tensors["x_hc__ssa_v0"][rank__idx_v0, 0:4]
+        tensors["t1"] = tensors["x_out__ssa_v0"][rank__idx_v0, 0:4]
+        ta = [
+            make_tensor_arg(orch._worker, tensors["t0"]),
+            make_tensor_arg(orch._worker, tensors["wq_b__ssa_v0"]),
+            make_tensor_arg(orch._worker, tensors["t1"]),
+        ]
+        _submit_chip(orch, 0, ta, config, rank__idx_v0)
+
+cp_entry._pypto_distributed_entry = True
+"""
+        with tempfile.TemporaryDirectory() as tmp:
+            orch_dir = Path(tmp) / "orchestration"
+            orch_dir.mkdir(parents=True)
+            (orch_dir / "host_orch.py").write_text(host_orch_src, encoding="utf-8")
+
+            mod_ns = {}
+            exec(host_orch_src, mod_ns)
+            entry_fn = mod_ns["cp_entry"]
+            orig_make = mod_ns["make_tensor_arg"]
+            orig_submit = mod_ns["_submit_chip"]
+
+            alloc_calls = []
+            free_calls = []
+            submitted = []
+
+            class _FakeOrch:
+                _worker = object()
+                submits = submitted
+
+            class _FakeDistWorker:
+                def __init__(self, compiled):
+                    self._states = {compiled: {"entry_fn": entry_fn}}
+
+                def __enter__(self):
+                    return self
+
+                def __exit__(self, *exc):
+                    return False
+
+                def alloc_tensor(self, shape, dtype, *, init=None, worker_id=0):
+                    dt = _FakeDeviceTensor(init.detach().clone().contiguous())
+                    dt.worker_id = worker_id
+                    alloc_calls.append((worker_id, tuple(shape)))
+                    return dt
+
+                def free_tensor(self, dt, *, worker_id=0):
+                    free_calls.append((worker_id, dt.worker_id))
+
+                def register(self, compiled):
+                    def _run(*ordered, config=None):
+                        tmap = {
+                            "x_hc__ssa_v0": ordered[0],
+                            "wq_b__ssa_v0": ordered[1],
+                            "x_out__ssa_v0": ordered[2],
+                        }
+                        entry_fn(_FakeOrch(), None, config, tensors=tmap, callables={}, sub_ids={}, _keep=[], world_size=2)
+                    return _run
+
+            class _FakeCompiled:
+                output_dir = tmp
+
+                def prepare(self, cfg, *, persistent=True, reset_persistent_windows=True):
+                    return _FakeDistWorker(self)
+
+            compiled = _FakeCompiled()
+            cfg = types.SimpleNamespace(distributed_config=types.SimpleNamespace(device_ids=[0, 1]))
+            rep_names = tb._replicated_input_param_names(compiled, specs, 2, {"x_hc", "x_out"})
+            self.assertEqual(rep_names, {"wq_b"})
+
+            with (
+                mock.patch.object(tb._BRIDGE, "begin_round"),
+                mock.patch.object(tb._BRIDGE, "end_round"),
+            ):
+                stats = tb._run_l3_prestaged(compiled, specs, tensors, {}, cfg, rounds=2, warmup=1)
+
+            self.assertTrue(stats.pre_staged)
+            # Allocated once per rank (2 ranks), NOT per round (3 rounds).
+            self.assertEqual(alloc_calls, [(0, (4, 4)), (1, (4, 4))])
+            self.assertEqual(free_calls, [(0, 0), (1, 1)])
+            # Globals restored cleanly after exit.
+            self.assertIs(entry_fn.__globals__["make_tensor_arg"], orig_make)
+            self.assertIs(entry_fn.__globals__["_submit_chip"], orig_submit)
+            # Every rank received its own rank-matched pre-staged DeviceTensor for wq_b.
+            self.assertEqual(len(submitted), 6)  # 3 rounds * 2 ranks
+            for worker_id, ta in submitted:
+                wire_tag, w_arg = ta[1]
+                self.assertEqual(wire_tag, "wire")
+                self.assertIsInstance(w_arg, _FakeDeviceTensor)
+                self.assertEqual(w_arg.worker_id, worker_id)
+
 
 if __name__ == "__main__":
     unittest.main()
