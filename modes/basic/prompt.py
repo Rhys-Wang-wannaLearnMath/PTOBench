@@ -5,8 +5,8 @@ def make_prompt(experiment, record, case, instructions):
 Your initial cwd is the registered workspace worker_000. Entry: {case['module']}::{case['entry']}.
 Read .benchmark_context/README.md for the Case contract, editable options, CLI commands and result locations.
 Edit Candidate Python files under `candidate/` and supported options in `candidate/tuning.json`.
-You also have full-stack control over all 4 compiler/runtime layers (PyPTO passes, PTOAS flags, CCEC/PTO-ISA kernels, Simpler runtime), `.pto`/`.cpp` IR overrides, and sparse source overlays under `candidate/toolchain/` backed by clean read-only sources at `../../pto_stack_src/` (`$PTOBENCH_STACK_SRC_ROOT`).
-Read `.benchmark_context/TOOLCHAIN_GUIDE.md` and use `ptobench-toolchain` (`compile`, `lock-ir`, `checkout`, `build`, `status`) on CPU at 0 hardware-action budget before calling `ptobench evaluate .`.
+Do not limit optimization to Python `candidate/` files alone: all 4 Ascend stack layers are open — `candidate/` Python algorithm/schedule, 4-layer `candidate/tuning.json` v2 knobs (`pypto` passes/planner/strategy/runtime, `ptoas_flags`, `ccec_*_flags`, `orch_cxx_flags`, `simpler` ring/AICPU sizing), direct `.pto`/`.cpp` overrides under `candidate/ir_override/` (inspect `.benchmark_outputs/latest_ir/`), and sparse source overlays under `candidate/toolchain/` (`pypto_python`, `pypto_cpp`, `pto_isa`, `simpler`) backed by clean read-only sources at `../../pto_stack_src/` (`$PTOBENCH_STACK_SRC_ROOT`).
+Read `.benchmark_context/TOOLCHAIN_GUIDE.md` early to match observed bottlenecks to the right stack layer, and iterate on CPU at 0 hardware-action budget via `ptobench-toolchain` (`compile`, `lock-ir`, `checkout`, `diff`, `build`, `status`) before spending `ptobench evaluate .`.
 After changing source or settings, use `ptobench evaluate .` to check correctness and clean latency.
 The `ptobench` command is available on PATH and operates on this Session's registered workspace.
 {instructions}

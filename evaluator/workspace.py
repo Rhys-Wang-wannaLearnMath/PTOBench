@@ -162,20 +162,20 @@ def _toolchain_guide(case: dict) -> str:
     """Concise full-stack interface & workflow reference (<= 160 lines)."""
     return f"""# Full-Stack Toolchain Guide (`{case['case_id']}`)
 
-All layers of the Ascend NPU software stack are open to optimization inside this workspace while preserving exact public I/O shapes, dtypes, and numerical correctness. Clean read-only upstream sources are mounted at `../../pto_stack_src/` (also exported as `$PTOBENCH_STACK_SRC_ROOT`: `pypto_python`, `pypto_cpp`, `pto_isa`, `simpler`), and CPU compilers (`ptoas`, `ccec`, `g++`, `cmake`, `aarch64-target-linux-gnu-g++`) are on `PATH` for 0-budget offline checks.
+All 4 layers of the Ascend NPU software stack are open to optimization inside this workspace while preserving exact public I/O shapes, dtypes, and numerical correctness. Clean read-only upstream sources are mounted at `../../pto_stack_src/` (also exported as `$PTOBENCH_STACK_SRC_ROOT`: `pypto_python`, `pypto_cpp`, `pto_isa`, `simpler`), and CPU compilers (`ptoas`, `ccec`, `g++`, `cmake`, `aarch64-target-linux-gnu-g++`) are on `PATH` for 0-budget offline checks (`ptoas --help`, `ccec --help`).
 
-## 1. Optimization Decision Matrix
+## 1. Optimization Decision Matrix (Bottleneck Signal -> Stack Layer)
 
-| Level | Edit Location | Best Used For | Rebuild Cost |
-| :--- | :--- | :--- | :--- |
-| **L1: Algorithm / Schedule** | `candidate/{case['module']}` | Tiling, fusion, data layout, pipelining, parallel loops, collective overlap | ~5s (`ir.compile` + `ccec`) |
-| **L2: 4-Layer Flags & Runtime** | `candidate/tuning.json` | PyPTO passes/memory planner, `ptoas` v0.60 flags, `ccec`/`-mllvm` codegen flags, Simpler ring/AICPU sizing | 0–5s |
-| **L3: Generated IR Override** | `candidate/ir_override/artifact/` | Hand-tuning `.pto` MLIR, `.cpp` AICore/AIV CCE kernels, or C++ orchestration | 2–5s |
-| **L4: Toolchain Source Overlay** | `candidate/toolchain/<layer>/` | Editing PyPTO Python/C++ passes, PTO-ISA headers (`include/pto/...`), or Simpler C++/Python runtime | `pypto_python`: 0s; `pto_isa`: ~2s; `simpler`: ~15s cold / ~2s incr; `pypto_cpp`: ~22s |
+| Level | Edit Location | Best Used For | Bottleneck Signal -> When to Dive Here | Rebuild Cost |
+| :--- | :--- | :--- | :--- | :--- |
+| **L1: Algorithm / Schedule** | `candidate/{case['module']}` | Tiling, fusion, data layout, UB/L0 double-buffering, parallel loops, collective overlap | High total compute/memory traffic, low Cube/Vec occupancy, suboptimal tile sizes or loop fusion | ~5s (`ir.compile` + `ccec`) |
+| **L2: 4-Layer Flags & Runtime** | `candidate/tuning.json` | PyPTO planner/passes/strategy/runtime, `ptoas` v0.60 sync/reuse flags, `ccec`/`-mllvm` flags, Simpler ring/AICPU sizing | Sync/barrier stalls (`ptoas_flags`), suboptimal kernel codegen (`ccec_*_flags`), AICPU/ring dispatch gaps (`simpler`) | 0–5s |
+| **L3: Generated IR Override** | `candidate/ir_override/artifact/` | Hand-tuning `.pto` MLIR, `.cpp` AICore/AIV CCE kernels, or `orchestration/*.cpp` | Inspecting `.benchmark_outputs/latest_ir/` shows redundant syncs, loads, or codegen limits the Python DSL cannot express | 2–5s |
+| **L4: Toolchain Source Overlay** | `candidate/toolchain/<layer>/` | Editing PyPTO Python/C++ passes (`pypto_python`, `pypto_cpp`), PTO-ISA headers (`pto_isa`), or Simpler runtime (`simpler`) | Systemic compiler pass, instruction macro, or AICPU/device scheduler overhead persisting after L1/L2 tuning | `pypto_python`: 0s; `pto_isa`: ~2s; `simpler`: ~15s cold / ~2s incr; `pypto_cpp`: ~22s |
 
 ## 2. `candidate/tuning.json` (Schema v2)
 
-Legacy flat keys (`memory_planner`, `analyze_auto_scopes_for_deps`, `ring_task_window`, `ring_heap`, `ring_dep_pool`, `aicpu_thread_num`) remain supported. You may also group options across all 4 layers:
+Legacy flat keys (`memory_planner`, `analyze_auto_scopes_for_deps`, `ring_task_window`, `ring_heap`, `ring_dep_pool`, `aicpu_thread_num`) remain supported. You may group options across all 4 layers:
 
 ```json
 {{
@@ -183,19 +183,25 @@ Legacy flat keys (`memory_planner`, `analyze_auto_scopes_for_deps`, `ring_task_w
     "memory_planner": "PYPTO",
     "analyze_auto_scopes_for_deps": false,
     "enable_pypto_l0c_double_buffer": true,
+    "strategy": "Default",
+    "runtime": "tensormap_and_ringbuffer",
     "verification_level": "BASIC",
-    "disabled_passes": []
+    "disabled_passes": [],
+    "pass_options": {{}}
   }},
-  "ptoas_flags": ["--enable-insert-sync", "--enable-memory-reuse"],
+  "ptoas_flags": ["--enable-insert-sync", "--plan-memory-impl=modern"],
   "ccec_flags": ["-O3"],
   "ccec_aic_flags": [],
   "ccec_aiv_flags": [],
   "orch_cxx_flags": ["-O3"],
   "simpler": {{
     "ring_task_window": 16384,
+    "ring_heap": 1073741824,
+    "ring_dep_pool": 65536,
     "aicpu_thread_num": 4,
     "num_sub_workers": 1,
-    "reset_persistent_windows": true
+    "reset_persistent_windows": true,
+    "runtime_env": {{"PTO2_RING_SMP": "1"}}
   }},
   "ir_override": {{
     "enabled": false,
@@ -206,17 +212,18 @@ Legacy flat keys (`memory_planner`, `analyze_auto_scopes_for_deps`, `ring_task_w
 ```
 
 Notes:
-- `ptoas_flags`: if you pass an alternative sync flag (e.g. `--enable-graph-sync-solver`), PTOBench automatically strips the default `--enable-insert-sync` to prevent flag conflicts. Run `ptoas --help` to inspect all flags.
+- `pypto`: `memory_planner` accepts `PYPTO` | `DSA_RP` | `PTOAS`; `runtime` accepts `tensormap_and_ringbuffer` | `host_build_graph`; `strategy` accepts `"Default"` or a custom `OptimizationStrategy` defined in `candidate/toolchain/pypto_python/`.
+- `ptoas_flags`: passing an alternative sync flag (e.g. `--enable-graph-sync-solver`, `--enable-bufid_sync`) automatically strips the default `--enable-insert-sync`. Run `ptoas --help` to inspect all supported flags.
 - `ccec_*_flags` / `orch_cxx_flags`: safe optimization and `-mllvm` flags are allowed; file-output/include/plugin injection flags (`-o`, `-I`, `-L`, `-fplugin`) are rejected.
-- `simpler.aicpu_thread_num` (`0` or `2..16`) and `num_sub_workers` (`0..16`) apply to both single-card (L2) and multi-card distributed (L3) cases.
+- `simpler`: `aicpu_thread_num` (`0` or `2..16`), `num_sub_workers` (`0..16`), `ring_task_window`/`ring_heap`/`ring_dep_pool` (int or 4-tuple), and `runtime_env` (`PTO2_RING_SMP`) apply to both single-card (L2) and multi-card (L3) cases.
 
 ## 3. Inspecting & Hand-Editing `.pto` / `.cpp` IR (`ir_override`)
 
-After any `ptobench evaluate .`, readable IR (`ptoas/*.pto`, `kernels/{{aic,aiv}}/*.cpp`, `orchestration/*.cpp`, `kernel_config.py`) is mirrored read-only to `.benchmark_outputs/latest_ir/`. You can also generate IR at **0 hardware budget** with `ptobench-toolchain compile .`.
+After any `ptobench evaluate .`, readable IR (`ptoas/*.pto`, `kernels/{{aic,aiv}}/*.cpp`, `orchestration/*.cpp`, `kernel_config.py`) is mirrored read-only to `.benchmark_outputs/latest_ir/`. Generate or inspect IR at **0 hardware budget** with `ptobench-toolchain compile .` (written to `.toolchain_build/ir_preview/`).
 
 Workflow:
 ```bash
-# 1. Lock readable IR into candidate/ir_override/artifact/ + SHA-256 ir_manifest.json (and enable in tuning.json)
+# 1. Lock readable IR into candidate/ir_override/artifact/ + SHA-256 ir_manifest.json (sets ir_override.enabled=true)
 ptobench-toolchain lock-ir .
 
 # 2. Edit either:
@@ -229,7 +236,7 @@ ptobench-toolchain compile .
 ptobench evaluate .
 ```
 
-To return to normal `candidate.py` compilation, set `"ir_override": {{"enabled": false}}` in `candidate/tuning.json`.
+**IMPORTANT**: While `"ir_override": {{"enabled": true}}`, edits to `candidate/*.py` are **ignored** during compilation; edit files inside `candidate/ir_override/artifact/` directly, or set `"enabled": false` in `candidate/tuning.json` to return to normal `candidate/*.py` compilation.
 
 ## 4. Sparse Toolchain Source Overlays (`candidate/toolchain/`)
 

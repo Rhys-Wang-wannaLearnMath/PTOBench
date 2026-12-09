@@ -6,13 +6,16 @@ from typing import Any
 
 
 _FULLSTACK_GUIDANCE = (
-    "\n\nFull-stack workspace capabilities: you may edit `candidate/` Python sources, 4-layer "
-    "`candidate/tuning.json` v2 (PyPTO passes, `ptoas_flags`, `ccec_*_flags`, `simpler`), "
-    "`.pto`/`.cpp` overrides under `candidate/ir_override/`, and sparse toolchain source overlays "
-    "under `candidate/toolchain/` backed by clean read-only sources at `../../pto_stack_src/` "
-    "(`$PTOBENCH_STACK_SRC_ROOT`). Read `.benchmark_context/TOOLCHAIN_GUIDE.md` and use "
-    "`ptobench-toolchain` (`compile`, `lock-ir`, `checkout`, `build`, `status`) on CPU at "
-    "0 hardware-action budget before calling `ptobench evaluate .`."
+    "\n\nFull-stack workspace capabilities — do not limit optimization to Python `candidate/` alone: "
+    "you may edit `candidate/` Python sources, 4-layer `candidate/tuning.json` v2 (`pypto` "
+    "passes/planner/strategy/runtime, `ptoas_flags`, `ccec_*_flags`, `orch_cxx_flags`, `simpler` "
+    "ring/AICPU), direct `.pto`/`.cpp` overrides under `candidate/ir_override/` (inspect "
+    "`.benchmark_outputs/latest_ir/`), and sparse toolchain source overlays under "
+    "`candidate/toolchain/` (`pypto_python`, `pypto_cpp`, `pto_isa`, `simpler`) backed by clean "
+    "read-only sources at `../../pto_stack_src/` (`$PTOBENCH_STACK_SRC_ROOT`). Read "
+    "`.benchmark_context/TOOLCHAIN_GUIDE.md` early and iterate on CPU at 0 hardware-action budget "
+    "via `ptobench-toolchain` (`compile`, `lock-ir`, `checkout`, `diff`, `build`, `status`) before "
+    "calling `ptobench evaluate .`."
 )
 
 
