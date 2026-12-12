@@ -72,8 +72,8 @@ class ChunkedRequestLimitTests(unittest.TestCase):
 
 class ResponseHeaderTimeoutTests(unittest.TestCase):
     def test_response_header_timeouts_match_model_class(self):
-        self.assertEqual(ModelAPIGateway.DEFAULT_RESPONSE_HEADER_TIMEOUT, 30)
-        self.assertEqual(ModelAPIGateway.GPT_RESPONSE_HEADER_TIMEOUT, 90)
+        self.assertEqual(ModelAPIGateway.DEFAULT_RESPONSE_HEADER_TIMEOUT, 300)
+        self.assertEqual(ModelAPIGateway.GPT_RESPONSE_HEADER_TIMEOUT, 300)
 
     def send_delayed_response(self, model):
         async def check():

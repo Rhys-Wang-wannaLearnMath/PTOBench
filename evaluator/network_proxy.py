@@ -88,8 +88,8 @@ class ModelAPIGateway:
     """Forward only model inference requests and add the host-held credential."""
     MAX_HEADER = 64 * 1024
     MAX_BODY = 256 * 1024 * 1024
-    DEFAULT_RESPONSE_HEADER_TIMEOUT = 30
-    GPT_RESPONSE_HEADER_TIMEOUT = 90
+    DEFAULT_RESPONSE_HEADER_TIMEOUT = 300
+    GPT_RESPONSE_HEADER_TIMEOUT = 300
 
     def __init__(self, base_url, api, api_key, model):
         parsed = urlsplit(base_url)
