@@ -72,13 +72,17 @@ def clean_environment(environment=None, *, agent=False):
     allowed = {'PATH', 'LANG', 'LC_ALL', 'TZ', 'LD_LIBRARY_PATH', 'PYTHONPATH',
                'PTOAS_ROOT', 'ASCEND_HOME_PATH', 'ASCEND_OPP_PATH', 'ASCEND_AICPU_PATH',
                'ASCEND_TOOLKIT_HOME', 'ASCEND_RUNTIME_PATH', 'CANN_ROOT',
+               'CMAKE_BUILD_PARALLEL_LEVEL', 'MAKEFLAGS', 'OMP_NUM_THREADS',
                'http_proxy', 'https_proxy', 'HTTP_PROXY', 'HTTPS_PROXY', 'NO_PROXY', 'no_proxy'}
     prefixes = ('PTOBENCH_', 'PYPTO_', 'ASCEND_', 'HCCL_', 'TASK_QUEUE_')
     result = {k: v for k, v in original.items() if k in allowed or k.startswith(prefixes)}
-    # Never let an inherited interpreter startup hook run outside the policy.
+    # Never let an inherited interpreter startup hook or host concurrency override leak into sandbox.
     for key in ('PTOBENCH_BWRAP', 'PTOBENCH_SANDBOX', 'PTOBENCH_WORKER',
                 'PTOBENCH_ACTION_START_FD', 'PYPTO_PROVIDER_API_KEY',
-                'PTOBENCH_INTERNAL_REBUILD_REF_CONTRACT'):
+                'PTOBENCH_INTERNAL_REBUILD_REF_CONTRACT',
+                'PTOBENCH_DEVICE_IDS', 'PTOBENCH_SINGLE_DEVICE_ID',
+                'PTOBENCH_LLM_BASE_URL', 'PTOBENCH_LLM_MODEL', 'PTOBENCH_LLM_REASONING',
+                'PTOBENCH_LLM_PROVIDER', 'PTOBENCH_LLM_API', 'PTOBENCH_ENV_FILE'):
         result.pop(key, None)
     if agent:
         for key in ('http_proxy', 'https_proxy', 'HTTP_PROXY', 'HTTPS_PROXY', 'NO_PROXY', 'no_proxy'):
@@ -97,6 +101,7 @@ def agent_environment(environment):
              'PTOBENCH_PI_TOOLS_DIR',
              'PTOBENCH_CANNBOT_SOCKET', 'PTOBENCH_CANNBOT_ALLOW_TASK',
              'PTOBENCH_AGENT_DISPATCH_ID', 'PTOBENCH_AGENT_PARENT_TOOL_CALL_ID',
+             'CMAKE_BUILD_PARALLEL_LEVEL', 'MAKEFLAGS', 'OMP_NUM_THREADS',
              'PI_OFFLINE', 'NO_PROXY', 'no_proxy'}
     result = {name: environment[name] for name in names if name in environment}
     result.update(

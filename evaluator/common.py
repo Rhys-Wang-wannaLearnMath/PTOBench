@@ -426,8 +426,47 @@ def load_oracle(case_dir: Path, sealed: Path, name: str):
     )
 
 
+def _parse_device_ids_override() -> list[int] | None:
+    raw = os.environ.get("PTOBENCH_DEVICE_IDS")
+    if raw is None or not raw.strip():
+        return None
+    parts = [p.strip() for p in raw.split(",") if p.strip()]
+    if not parts:
+        raise ValueError("PTOBENCH_DEVICE_IDS must contain at least one non-negative integer")
+    ids: list[int] = []
+    for part in parts:
+        if not part.isdigit():
+            raise ValueError(f"invalid PTOBENCH_DEVICE_IDS entry: {part!r}")
+        val = int(part)
+        if val in ids:
+            raise ValueError(f"duplicate device id in PTOBENCH_DEVICE_IDS: {raw!r}")
+        ids.append(val)
+    return ids
+
+
 def _environment_profile(case: dict[str, Any]) -> dict[str, Any]:
-    return read_json(BENCHMARK_ROOT / "environments" / f"{case['environment']}.json")
+    profile = read_json(BENCHMARK_ROOT / "environments" / f"{case['environment']}.json")
+    override = _parse_device_ids_override()
+    if override is None or profile.get("platform") == "cpu":
+        return profile
+    case_dids = (case.get("runtime") or {}).get("device_ids")
+    prof_dids = (profile.get("runtime") or {}).get("device_ids")
+    orig_dids = case_dids if isinstance(case_dids, list) and case_dids else (
+        prof_dids if isinstance(prof_dids, list) and prof_dids else None
+    )
+    expected_n = len(orig_dids) if orig_dids else 1
+    if len(override) != expected_n:
+        raise ValueError(
+            f"PTOBENCH_DEVICE_IDS count mismatch for {case.get('case_id')}: "
+            f"got {override} ({len(override)}), expected {expected_n}"
+        )
+    profile = dict(profile)
+    profile["device"] = override[0]
+    if expected_n >= 2 or isinstance(prof_dids, list):
+        runtime = dict(profile.get("runtime") or {})
+        runtime["device_ids"] = list(override)
+        profile["runtime"] = runtime
+    return profile
 
 
 def configured_environment(profile: dict[str, Any], base: dict[str, str]) -> dict[str, str]:
@@ -518,6 +557,11 @@ def environment(
     }
     runtime_fields.update(profile.get("runtime", {}))
     runtime_fields.update(case.get("runtime", {}))
+    override = _parse_device_ids_override()
+    if override is not None and profile.get("platform") != "cpu":
+        if isinstance(runtime_fields.get("device_ids"), list):
+            runtime_fields["device_ids"] = list(override)
+        runtime_fields["device_id"] = override[0]
     # These compiler options are controlled by the Candidate workspace. The
     # default is also used by Ref preparation, so historical Case runtime
     # overrides cannot silently change the certified baseline.

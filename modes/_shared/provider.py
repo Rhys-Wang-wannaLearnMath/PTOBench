@@ -74,7 +74,8 @@ def local_gateway_url(profile):
 
 
 def configure(profile, mode_directory):
-    path = Path(mode_directory).resolve() / '.env'
+    env_override = os.environ.get('PTOBENCH_ENV_FILE')
+    path = Path(env_override).resolve() if env_override else (Path(mode_directory).resolve() / '.env')
     if profile['backend'] != 'pi':
         return profile
     limits_requested = any(key in profile for key in ('context_window', 'max_output_tokens'))
@@ -87,9 +88,10 @@ def configure(profile, mode_directory):
         if limits_requested:
             raise ConfigError('Pi profile token limits require provider settings in the mode .env')
         return profile
-    base_url, model = values.get('LLM_BASE_URL', ''), values.get('LLM_MODEL', '')
-    name = values.get('LLM_PROVIDER') or 'provider-default'
-    reasoning = values.get('LLM_REASONING') or profile.get('reasoning', 'off')
+    base_url = os.environ.get('PTOBENCH_LLM_BASE_URL') or values.get('LLM_BASE_URL', '')
+    model = os.environ.get('PTOBENCH_LLM_MODEL') or values.get('LLM_MODEL', '')
+    name = os.environ.get('PTOBENCH_LLM_PROVIDER') or values.get('LLM_PROVIDER') or 'provider-default'
+    reasoning = os.environ.get('PTOBENCH_LLM_REASONING') or values.get('LLM_REASONING') or profile.get('reasoning', 'off')
     try:
         url = urlsplit(base_url)
         valid_url = url.scheme in ('http', 'https') and url.hostname and not url.username and not url.password
@@ -98,7 +100,7 @@ def configure(profile, mode_directory):
     if not valid_url or not model or model.startswith('-'):
         raise ConfigError('mode .env requires LLM_BASE_URL (http/https) and a selected model')
     identifier(name, 'mode provider')
-    api = values.get('LLM_API') or 'openai-responses'
+    api = os.environ.get('PTOBENCH_LLM_API') or values.get('LLM_API') or 'openai-responses'
     if reasoning not in ('off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'):
         raise ConfigError('invalid mode .env reasoning')
     # Preserve existing model limits and compatibility, without copying keys.
