@@ -29,6 +29,7 @@ IMPLEMENTED_MODES = (
     'basic_wiki-perfetto',
     'cannbot',
     'ptomni',
+    'two-stage',
 )
 
 _SECRET_RE = re.compile(r'(?:(?<![A-Za-z0-9_-])sk-[A-Za-z0-9]{16,}|Bearer\s+(?!ptobench-local-model-gateway\b)[A-Za-z0-9._-]{16,})')

@@ -1,0 +1,6 @@
+schema_version: 2
+id: two-stage
+implemented: true
+description: Two-stage fresh-context Pi relay sharing one hardware-action budget.
+entrypoint: runner.py
+profile_strategy: combined

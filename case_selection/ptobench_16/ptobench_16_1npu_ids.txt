@@ -1,0 +1,8 @@
+deepseek_v4_flash_mtp.sample_pro
+deepseek_v4.moe_combine_pro
+deepseek_v4_flash_dspark.decode_hca_pro
+deepseek_v4_flash_dspark.prefill_hca_pro
+deepseek_v4.deepseek_v4_decode_swa
+deepseek_v4.decode_indexer_pro
+deepseek_v3_2.deepseek_v3_2_decode_front_scope3
+qwen3_14b.prefill_fwd

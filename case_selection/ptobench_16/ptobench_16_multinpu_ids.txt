@@ -1,0 +1,8 @@
+deepseek_v4.lm_head_tp2_pro
+deepseek_v4.prefill_moe_ep2_pro
+deepseek_v4_flash_dspark.lm_head_pro
+deepseek_v4_flash_mtp.prefill_cp_csa_cp4_pro
+deepseek_v4.prefill_moe_ep4_pro
+deepseek_v4_flash_mtp.prefill_cp_csa_cp8_pro
+deepseek_v4.prefill_moe_ep8_pro
+deepseek_v4_flash_dspark.dspark_prefill_pro
