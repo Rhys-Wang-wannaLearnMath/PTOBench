@@ -5,6 +5,7 @@ import argparse
 import asyncio
 import os
 from pathlib import Path
+import random
 import signal
 import ssl
 from urllib.parse import urlsplit
@@ -90,6 +91,16 @@ class ModelAPIGateway:
     MAX_BODY = 256 * 1024 * 1024
     DEFAULT_RESPONSE_HEADER_TIMEOUT = 300
     GPT_RESPONSE_HEADER_TIMEOUT = 300
+    RETRYABLE_STATUS_CODES = frozenset({429, 500, 502, 503, 504, 529})
+    RETRYABLE_BODY_MARKERS = (
+        b'gateway_concurrency_limit',
+        b'temporary capacity limit',
+        b'rate_limit_exceeded',
+        b'rate limit exceeded',
+        b'overloaded_error',
+        b'too many requests',
+    )
+    RETRY_BACKOFF_SECONDS = (3.0, 6.0, 12.0, 20.0, 30.0, 45.0, 60.0)
 
     def __init__(self, base_url, api, api_key, model):
         parsed = urlsplit(base_url)
@@ -161,6 +172,20 @@ class ModelAPIGateway:
             return await asyncio.wait_for(reader.readexactly(size), 120)
         return b''
 
+    @staticmethod
+    def _status_code(response_line: bytes) -> int | None:
+        parts = response_line.split(b' ', 2)
+        if len(parts) >= 2 and parts[1].isdigit():
+            return int(parts[1])
+        return None
+
+    @classmethod
+    def _should_retry_body(cls, chunk: bytes) -> bool:
+        if not chunk:
+            return False
+        low = chunk.lower()
+        return any(marker in low for marker in cls.RETRYABLE_BODY_MARKERS)
+
     async def handle(self, client_reader, client_writer):
         upstream_writer = None
         try:
@@ -181,18 +206,56 @@ class ModelAPIGateway:
             kept.extend((f'Host: {self.host}:{self.port}'.encode('latin-1'),
                          f'Authorization: Bearer {self.api_key}'.encode('latin-1'),
                          b'Connection: close'))
+            request_bytes = (f'{method} {path} {version}\r\n'.encode('latin-1')
+                             + b'\r\n'.join(kept) + b'\r\n\r\n' + body)
             context = ssl.create_default_context() if self.scheme == 'https' else None
-            upstream_reader, upstream_writer = await asyncio.wait_for(
-                asyncio.open_connection(self.host, self.port, ssl=context,
-                                        server_hostname=self.host if context else None), 30)
-            upstream_writer.write((f'{method} {path} {version}\r\n'.encode('latin-1')
-                                   + b'\r\n'.join(kept) + b'\r\n\r\n' + body))
-            await upstream_writer.drain()
-            response_line, response_headers = await self._headers(
-                upstream_reader, self.response_header_timeout)
+
+            backoffs = self.RETRY_BACKOFF_SECONDS
+            max_retries = len(backoffs)
+            response_line = None
+            response_headers = None
+            first_chunk = b''
+            upstream_reader = None
+
+            for attempt in range(max_retries + 1):
+                if upstream_writer is not None:
+                    upstream_writer.close()
+                    upstream_writer = None
+                try:
+                    upstream_reader, upstream_writer = await asyncio.wait_for(
+                        asyncio.open_connection(self.host, self.port, ssl=context,
+                                                server_hostname=self.host if context else None), 30)
+                    upstream_writer.write(request_bytes)
+                    await upstream_writer.drain()
+                    response_line, response_headers = await self._headers(
+                        upstream_reader, self.response_header_timeout)
+                except (OSError, asyncio.IncompleteReadError):
+                    if attempt < max_retries:
+                        await asyncio.sleep(backoffs[attempt] * random.uniform(0.8, 1.2))
+                        continue
+                    raise
+
+                status = self._status_code(response_line)
+                if attempt < max_retries and status in self.RETRYABLE_STATUS_CODES:
+                    await asyncio.sleep(backoffs[attempt] * random.uniform(0.8, 1.2))
+                    continue
+
+                first_chunk = b''
+                if attempt < max_retries and status in (200, 400):
+                    try:
+                        first_chunk = await asyncio.wait_for(
+                            upstream_reader.read(4096), self.response_header_timeout)
+                    except (OSError, asyncio.IncompleteReadError):
+                        await asyncio.sleep(backoffs[attempt] * random.uniform(0.8, 1.2))
+                        continue
+                    if self._should_retry_body(first_chunk):
+                        await asyncio.sleep(backoffs[attempt] * random.uniform(0.8, 1.2))
+                        continue
+                break
+
             client_writer.write(response_line + b'\r\n'
                                 + b'\r\n'.join(line for _, line in response_headers)
-                                + b'\r\n\r\n')
+                                + b'\r\n\r\n' + first_chunk)
             await client_writer.drain()
             await pipe(upstream_reader, client_writer)
         except (OSError, asyncio.TimeoutError, ValueError, asyncio.IncompleteReadError,
