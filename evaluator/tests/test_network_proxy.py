@@ -186,6 +186,14 @@ class UpstreamRetryTests(unittest.TestCase):
         self.assertEqual(n, 3)
         self.assertTrue(raw.startswith(b'HTTP/1.1 429 Too Many Requests\r\n'))
 
+    def test_does_not_false_retry_normal_http200_prose_mentioning_rate_limit(self):
+        prose = b'data: {"type":"response.output_text.delta","delta":"Handle too many requests gracefully"}\n\n'
+        n, raw = self._run_sequence([
+            b'HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\n' + prose,
+        ], backoffs=(0.01, 0.01))
+        self.assertEqual(n, 1)
+        self.assertIn(b'Handle too many requests gracefully', raw)
+
 
 if __name__ == '__main__':
     unittest.main()

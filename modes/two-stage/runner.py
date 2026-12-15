@@ -110,18 +110,32 @@ def _run_pi_round(profile, run_root, workspace_path, prompt_text, round_dir, sto
                 target = sys.stdout if key.fileobj is process.stdout else sys.stderr
                 target.buffer.write(data)
                 target.buffer.flush()
-            if stop_event and stop_event.is_set() and process.poll() is None:
-                process.terminate()
+            if stop_event and stop_event.is_set():
+                if process.poll() is None:
+                    try:
+                        process.terminate()
+                    except (ProcessLookupError, PermissionError):
+                        pass
+                break
         rc = process.wait()
         return rc
     finally:
         if process is not None and process.poll() is None:
-            process.terminate()
+            try:
+                process.terminate()
+            except (ProcessLookupError, PermissionError):
+                pass
             try:
                 process.wait(timeout=2)
             except subprocess.TimeoutExpired:
-                process.kill()
-                process.wait()
+                try:
+                    process.kill()
+                except (ProcessLookupError, PermissionError):
+                    pass
+                try:
+                    process.wait(timeout=2)
+                except subprocess.TimeoutExpired:
+                    pass
         agent_launch.cleanup_request_after_process(environment, process)
         selector.close()
         for stream, _ in streams:

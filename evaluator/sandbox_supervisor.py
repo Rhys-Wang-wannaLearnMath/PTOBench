@@ -177,6 +177,22 @@ def _copy_cli_transport(session_root):
         raise
 
 
+def _build_cli_environment(environment, root, bwrap):
+    cli_environment = isolation.clean_environment(environment)
+    for name in ('PTOBENCH_RPC_SOCKET', 'PTOBENCH_CLIENT_PATH',
+                 'PTOBENCH_API_PROXY_SOCKET',
+                 'PTOBENCH_PROVIDER_PREPARED', 'PTOBENCH_AGENT_BRIDGE_DIR'):
+        cli_environment.pop(name, None)
+    cli_environment.update(PTOBENCH_SESSION_ROOT=str(root), PTOBENCH_SANDBOX='1',
+                           PTOBENCH_BWRAP=bwrap)
+    # Forward host-assigned device override strictly to the trusted host-side CLI broker
+    # (never into runner_environment or agent_environment).
+    device_ids = environment.get('PTOBENCH_DEVICE_IDS')
+    if device_ids:
+        cli_environment['PTOBENCH_DEVICE_IDS'] = device_ids
+    return cli_environment
+
+
 def run_private_pi(method_path, request_path, request):
     """Keep the Broker on the host; isolate only the interactive Pi Agent."""
     from modes._shared import provider
@@ -214,14 +230,7 @@ def run_private_pi(method_path, request_path, request):
         del api_key
 
         bwrap = isolation.executable()
-        cli_environment = isolation.clean_environment(os.environ)
-        for name in ('PTOBENCH_RPC_SOCKET', 'PTOBENCH_CLIENT_PATH',
-                     'PTOBENCH_API_PROXY_SOCKET',
-                     'PTOBENCH_PROVIDER_PREPARED', 'PTOBENCH_AGENT_BRIDGE_DIR'):
-            cli_environment.pop(name, None)
-        cli_environment.update(PTOBENCH_SESSION_ROOT=str(root), PTOBENCH_SANDBOX='1',
-                                PTOBENCH_BWRAP=bwrap)
-        broker.cli_environment = cli_environment
+        broker.cli_environment = _build_cli_environment(os.environ, root, bwrap)
 
         runner_environment = isolation.clean_environment(os.environ)
         runner_environment.update(

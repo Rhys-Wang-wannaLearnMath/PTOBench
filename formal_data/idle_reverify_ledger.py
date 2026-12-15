@@ -18,7 +18,9 @@ from __future__ import annotations
 
 import argparse
 import datetime
+import fcntl
 import json
+import math
 import os
 import shutil
 import subprocess
@@ -64,6 +66,20 @@ def prepare_clean_workspace(case_id: str, snap_dir: Path, fresh_ws: Path, sealed
     sealed_dir = sealed_root / suite / name
     cand_src = resolve_candidate_source(snap_dir)
     manifest = workspace.copy_candidate_tree(cand_src, fresh_ws / "candidate")
+    # Match evaluator/finalize.py: restore owner write bits on copied read-only snapshot files
+    for dirpath, _dirnames, filenames in os.walk(fresh_ws / "candidate"):
+        dp = Path(dirpath)
+        try:
+            os.chmod(dp, dp.stat().st_mode | 0o200)
+        except OSError:
+            pass
+        for fname in filenames:
+            fp = dp / fname
+            if not fp.is_symlink():
+                try:
+                    os.chmod(fp, fp.stat().st_mode | 0o200)
+                except OSError:
+                    pass
     workspace.write_context(case_dir, sealed_dir, case, fresh_ws, parent_workspace=cand_src)
     return manifest, case_dir
 
@@ -82,14 +98,23 @@ def parse_evaluate_result(result_path: Path, exit_code: int) -> dict:
     if isinstance(runs, list) and runs:
         verdict_pass = (raw.get("verdict") == "PASS") and all(bool(r.get("passed")) for r in runs)
         corr_norm = "passed" if verdict_pass else "failed"
-        lats = [r.get("median_effective_us") for r in runs if isinstance(r.get("median_effective_us"), (int, float))]
-        sps = [r.get("speedup") for r in runs if isinstance(r.get("speedup"), (int, float)) and r.get("speedup") > 0]
-        lat_us = (sum(lats) / len(lats)) if lats else None
-        if sps:
-            import math
-            sp = math.exp(sum(math.log(x) for x in sps) / len(sps))
-        else:
-            sp = None
+        lats = [
+            float(r["median_effective_us"])
+            for r in runs
+            if isinstance(r.get("median_effective_us"), (int, float))
+            and math.isfinite(r["median_effective_us"])
+            and r["median_effective_us"] > 0
+        ]
+        sps = [
+            float(r["speedup"])
+            for r in runs
+            if isinstance(r.get("speedup"), (int, float))
+            and math.isfinite(r["speedup"])
+            and r["speedup"] > 0
+        ]
+        # Official PTOBench fixture_aggregate uses equal-weight geometric mean for both latency_us and speedup
+        lat_us = math.exp(math.fsum(math.log(x) for x in lats) / len(lats)) if len(lats) == len(runs) else None
+        sp = math.exp(math.fsum(math.log(x) for x in sps) / len(sps)) if len(sps) == len(runs) else None
         integrity_ok = bool(raw.get("official_score", True)) and (exit_code == 0)
         ok = verdict_pass and isinstance(lat_us, (int, float)) and isinstance(sp, (int, float)) and sp > 0 and integrity_ok
         return {
@@ -158,6 +183,26 @@ def atomic_write_ledger(ledger_path: Path, entries: list[dict]) -> None:
         for e in entries:
             f.write(json.dumps(e, ensure_ascii=False) + "\n")
     os.replace(tmp, ledger_path)
+
+
+def update_ledger_entry_locked(ledger_path: Path, run_dir_key: str, updated_entry: dict) -> None:
+    lock_path = ledger_path.with_suffix(ledger_path.suffix + ".lock")
+    with lock_path.open("a", encoding="utf-8") as lock_f:
+        fcntl.flock(lock_f.fileno(), fcntl.LOCK_EX)
+        try:
+            lines = [l for l in ledger_path.read_text(encoding="utf-8").splitlines() if l.strip()]
+            fresh = [json.loads(l) for l in lines]
+            replaced = False
+            for i, rec in enumerate(fresh):
+                if rec.get("run_dir") == run_dir_key:
+                    fresh[i] = updated_entry
+                    replaced = True
+                    break
+            if not replaced:
+                fresh.append(updated_entry)
+            atomic_write_ledger(ledger_path, fresh)
+        finally:
+            fcntl.flock(lock_f.fileno(), fcntl.LOCK_UN)
 
 
 def run_single_reverify(
@@ -244,8 +289,9 @@ def process_ledger(
         if not skip_idle_check:
             ensure_host_idle()
         print(f"[{idx+1}/{len(entries)}] REVERIFY {entry['experiment']} {entry['mode']} {entry['model']} {entry['case_id']}")
+        run_dir_key = entry.get("run_dir", "")
         entries[idx] = run_single_reverify(entry, out_dir, sealed_root, python_bin, eval_runner=eval_runner)
-        atomic_write_ledger(ledger_path, entries)
+        update_ledger_entry_locked(ledger_path, run_dir_key, entries[idx])
         if entries[idx]["idle_reverify_status"] == "completed":
             done += 1
         else:

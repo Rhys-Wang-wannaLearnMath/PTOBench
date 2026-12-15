@@ -112,7 +112,7 @@ def sync_lightweight_case_dir(dst_dir: Path, rdir: Path):
 
     # Copy small final candidate source files if present (skip build_output / binaries)
     cand_src = None
-    for cand_guess in (rdir / "final" / "candidate", rdir / "workspaces" / "worker_000" / "candidate"):
+    for cand_guess in (rdir / "final" / "workspace" / "candidate", rdir / "final" / "candidate", rdir / "workspaces" / "worker_000" / "candidate"):
         if cand_guess.is_dir():
             cand_src = cand_guess
             break
@@ -134,10 +134,22 @@ def parse_reverify_metrics(rv: dict):
     runs = rv.get("runs")
     if isinstance(runs, list) and runs:
         verdict_pass = (rv.get("verdict") == "PASS") and all(bool(r.get("passed")) for r in runs)
-        lats = [r.get("median_effective_us") for r in runs if isinstance(r.get("median_effective_us"), (int, float))]
-        sps = [r.get("speedup") for r in runs if isinstance(r.get("speedup"), (int, float)) and r.get("speedup") > 0]
-        lat = (sum(lats) / len(lats)) if lats else None
-        sp = math.exp(sum(math.log(x) for x in sps) / len(sps)) if sps else None
+        lats = [
+            float(r["median_effective_us"])
+            for r in runs
+            if isinstance(r.get("median_effective_us"), (int, float))
+            and math.isfinite(r["median_effective_us"])
+            and r["median_effective_us"] > 0
+        ]
+        sps = [
+            float(r["speedup"])
+            for r in runs
+            if isinstance(r.get("speedup"), (int, float))
+            and math.isfinite(r["speedup"])
+            and r["speedup"] > 0
+        ]
+        lat = math.exp(math.fsum(math.log(x) for x in lats) / len(lats)) if len(lats) == len(runs) else None
+        sp = math.exp(math.fsum(math.log(x) for x in sps) / len(sps)) if len(sps) == len(runs) else None
         ok = verdict_pass and isinstance(sp, (int, float)) and sp > 0
         return ok, sp, lat
     status = rv.get("status")
@@ -149,10 +161,10 @@ def parse_reverify_metrics(rv: dict):
     return ok, sp, lat
 
 
-def load_idle_reverify_map() -> dict[tuple[str, str], dict]:
-    """Map (model_name, case_id) -> latest completed idle-reverify record from E1 ledger."""
+def load_idle_reverify_map() -> dict[str, dict]:
+    """Map resolved run_dir -> idle-reverify record (completed or failed) from E1 ledger."""
     ledger_p = NEW_QROOT / "parallel_runs_for_idle_reverify.jsonl"
-    out: dict[tuple[str, str], dict] = {}
+    out: dict[str, dict] = {}
     if not ledger_p.is_file():
         return out
     for line in ledger_p.read_text(encoding="utf-8", errors="replace").splitlines():
@@ -162,8 +174,10 @@ def load_idle_reverify_map() -> dict[tuple[str, str], dict]:
             rec = json.loads(line)
         except Exception:
             continue
-        if rec.get("experiment") == "E1" and rec.get("idle_reverify_status") == "completed":
-            out[(rec.get("model", ""), rec.get("case_id", ""))] = rec
+        if rec.get("experiment") == "E1" and rec.get("idle_reverify_status") in ("completed", "failed"):
+            rd = rec.get("run_dir")
+            if rd:
+                out[str(Path(rd).resolve())] = rec
     return out
 
 
@@ -221,14 +235,21 @@ def _sync_locked():
                     err = ""
                     note = f"{src_tag}+formal_reverified"
 
-            # Apply completed idle-node Path-2 reverify from parallel ledger if present
-            idle_rec = idle_map.get((SHORT_TO_MODEL[short], cid))
-            if idle_rec is not None and isinstance(idle_rec.get("idle_reverify_speedup"), (int, float)):
-                st = "completed"
-                sp = idle_rec["idle_reverify_speedup"]
-                lat = idle_rec["idle_reverify_ms"] * 1000.0 if isinstance(idle_rec.get("idle_reverify_ms"), (int, float)) else lat
-                err = ""
-                note = f"{src_tag}+idle_reverified"
+            # Apply idle-node Path-2 reverify from parallel ledger strictly matching this run_dir
+            idle_rec = idle_map.get(str(rdir.resolve()))
+            if idle_rec is not None:
+                if idle_rec.get("idle_reverify_status") == "completed" and isinstance(idle_rec.get("idle_reverify_speedup"), (int, float)):
+                    st = "completed"
+                    sp = idle_rec["idle_reverify_speedup"]
+                    lat = idle_rec["idle_reverify_ms"] * 1000.0 if isinstance(idle_rec.get("idle_reverify_ms"), (int, float)) else lat
+                    err = ""
+                    note = f"{src_tag}+idle_reverified"
+                elif idle_rec.get("idle_reverify_status") == "failed":
+                    st = "failed"
+                    sp = None
+                    lat = None
+                    err = "idle_reverify_failed"
+                    note = f"{src_tag}+idle_reverify_failed"
 
             case_dst = FORMAL_ROOT / subdir / f"{num}_{cid}"
             sync_lightweight_case_dir(case_dst, rdir)

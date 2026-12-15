@@ -13,6 +13,8 @@ sys.path.insert(0, str(REPO / "formal_data"))
 
 import common
 import isolation
+import pi_shell_wrapper
+import sandbox_supervisor
 from modes._shared import config as shared_config
 from modes._shared import provider as shared_provider
 import append_parallel_ledger
@@ -76,6 +78,15 @@ class IsolationEnvTests(unittest.TestCase):
         self.assertEqual(agent_env["CMAKE_BUILD_PARALLEL_LEVEL"], "16")
         self.assertEqual(agent_env["MAKEFLAGS"], "-j16")
         self.assertEqual(agent_env["OMP_NUM_THREADS"], "8")
+
+        # Host-side CLI broker MUST forward PTOBENCH_DEVICE_IDS while clean/agent envs keep it stripped
+        cli_env = sandbox_supervisor._build_cli_environment(env, Path("/tmp/sess"), "/usr/bin/bwrap")
+        self.assertEqual(cli_env["PTOBENCH_DEVICE_IDS"], "1")
+        self.assertEqual(cli_env["CMAKE_BUILD_PARALLEL_LEVEL"], "16")
+
+        # Pi shell wrapper MUST preserve build/thread caps
+        for key in ("CMAKE_BUILD_PARALLEL_LEVEL", "MAKEFLAGS", "OMP_NUM_THREADS"):
+            self.assertIn(key, pi_shell_wrapper.ALLOWED_NAMES)
 
 
 class ProviderOverrideAllModesTests(unittest.TestCase):
@@ -180,6 +191,61 @@ class LedgerAndIdleReverifyTests(unittest.TestCase):
             self.assertEqual(rec["idle_reverify_correctness"], "passed")
             self.assertTrue(rec["idle_reverify_integrity_passed"])
             self.assertTrue(Path(rec["idle_reverify_result_path"]).is_file())
+
+            # Idempotent deduplication: re-appending same run_dir must not create a second line
+            append_parallel_ledger.append_entry(
+                ledger_path=ledger,
+                experiment="E1",
+                mode="basic",
+                model="MiniMax-M4",
+                case_id=cid,
+                device_count=1,
+                worker_id="W0",
+                physical_npus=[1],
+                concurrency_level=4,
+                runs_root=runs,
+                snapshots_root=snaps,
+                opt_id=opt_id,
+                run_dir=rdir,
+            )
+            self.assertEqual(len(ledger.read_text().splitlines()), 1)
+
+    def test_parse_evaluate_result_uses_geomean_for_multi_fixture_latency(self):
+        with tempfile.TemporaryDirectory() as td:
+            res = Path(td) / "result.json"
+            res.write_text(json.dumps({
+                "schema_version": 1,
+                "official_score": True,
+                "verdict": "PASS",
+                "runs": [
+                    {"fixture_id": "f0", "passed": True, "median_effective_us": 100.0, "speedup": 2.0},
+                    {"fixture_id": "f1", "passed": True, "median_effective_us": 400.0, "speedup": 8.0},
+                ],
+            }))
+            parsed = idle_reverify_ledger.parse_evaluate_result(res, 0)
+            # Geometric mean of 100us and 400us is 200us = 0.2ms (NOT arithmetic mean 0.25ms)
+            self.assertEqual(parsed["ms"], 0.2)
+            self.assertEqual(parsed["speedup"], 4.0)
+
+    def test_append_ledger_uses_selected_event_seq_not_attempt_id_and_skips_failed(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            runs, snaps = root / "runs", root / "snapshots"
+            rdir = runs / "opt" / "suite.case" / "run1"
+            rdir.mkdir(parents=True)
+            (snaps / "opt" / "suite.case" / "run1" / "snapshot_000003").mkdir(parents=True)
+            (snaps / "opt" / "suite.case" / "run1" / "snapshot_000005").mkdir(parents=True)
+            (rdir / "final_result.json").write_text(json.dumps({
+                "status": "completed",
+                "best_observed_attempt_id": 3,
+                "selected_event_seq": 5,
+            }))
+            self.assertTrue(
+                append_parallel_ledger._find_best_snapshot_dir(rdir, snaps, "opt", "suite.case").endswith("snapshot_000005")
+            )
+            # Failed run with no selection must return None, not snaps[-1]
+            (rdir / "final_result.json").write_text(json.dumps({"status": "failed", "selected_snapshot": None}))
+            self.assertIsNone(append_parallel_ledger._find_best_snapshot_dir(rdir, snaps, "opt", "suite.case"))
 
 
 if __name__ == "__main__":

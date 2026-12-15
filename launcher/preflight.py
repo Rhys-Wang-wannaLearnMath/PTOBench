@@ -46,14 +46,23 @@ def preflight(path):
         if shutil.which('npu-smi') is None:
             raise MethodError('npu-smi is unavailable', 'infrastructure_error')
         try:
-            device = environment.get('device')
-            if type(device) is not int or device < 0:
-                raise MethodError('Case NPU device is invalid', 'infrastructure_error')
-            result = subprocess.run(['npu-smi', 'info', '-t', 'health', '-i', str(device)], shell=False, stdin=subprocess.DEVNULL,
-                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=20)
+            effective_env = common._environment_profile(case) if case.get('environment') else environment
+        except ValueError as error:
+            raise MethodError(f'Case NPU device override is invalid: {error}', 'invalid_request') from error
+        try:
+            raw_devices = (effective_env.get('runtime') or {}).get('device_ids')
+            if isinstance(raw_devices, list) and raw_devices:
+                devices = raw_devices
+            else:
+                devices = [effective_env.get('device')]
+            for device in devices:
+                if type(device) is not int or device < 0:
+                    raise MethodError('Case NPU device is invalid', 'infrastructure_error')
+                result = subprocess.run(['npu-smi', 'info', '-t', 'health', '-i', str(device)], shell=False, stdin=subprocess.DEVNULL,
+                                        stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=20)
+                if result.returncode != 0 or b'OK' not in result.stdout:
+                    raise MethodError(f'NPU {device} is unavailable', 'infrastructure_error')
         except (OSError, subprocess.TimeoutExpired) as error:
             raise MethodError('NPU query failed', 'infrastructure_error') from error
-        if result.returncode != 0 or b'OK' not in result.stdout:
-            raise MethodError('NPU is unavailable', 'infrastructure_error')
     ready = call(method, 'preflight', {'schema_version': 1, 'experiment': experiment.to_dict()})
     return experiment, method, ready, case

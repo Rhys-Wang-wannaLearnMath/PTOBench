@@ -100,6 +100,11 @@ class ModelAPIGateway:
         b'overloaded_error',
         b'too many requests',
     )
+    RETRYABLE_HTTP200_ERROR_ENVELOPES = (
+        b'"error"',
+        b'response.failed',
+        b'event: error',
+    )
     RETRY_BACKOFF_SECONDS = (3.0, 6.0, 12.0, 20.0, 30.0, 45.0, 60.0)
 
     def __init__(self, base_url, api, api_key, model):
@@ -180,11 +185,15 @@ class ModelAPIGateway:
         return None
 
     @classmethod
-    def _should_retry_body(cls, chunk: bytes) -> bool:
+    def _should_retry_body(cls, chunk: bytes, status: int | None = None) -> bool:
         if not chunk:
             return False
         low = chunk.lower()
-        return any(marker in low for marker in cls.RETRYABLE_BODY_MARKERS)
+        if not any(marker in low for marker in cls.RETRYABLE_BODY_MARKERS):
+            return False
+        if status == 200:
+            return any(env in low for env in cls.RETRYABLE_HTTP200_ERROR_ENVELOPES)
+        return True
 
     async def handle(self, client_reader, client_writer):
         upstream_writer = None
@@ -217,10 +226,19 @@ class ModelAPIGateway:
             first_chunk = b''
             upstream_reader = None
 
-            for attempt in range(max_retries + 1):
+            def _close_upstream():
+                nonlocal upstream_writer
                 if upstream_writer is not None:
-                    upstream_writer.close()
+                    try:
+                        upstream_writer.close()
+                    except OSError:
+                        pass
                     upstream_writer = None
+
+            for attempt in range(max_retries + 1):
+                if client_writer.is_closing():
+                    return
+                _close_upstream()
                 try:
                     upstream_reader, upstream_writer = await asyncio.wait_for(
                         asyncio.open_connection(self.host, self.port, ssl=context,
@@ -230,13 +248,17 @@ class ModelAPIGateway:
                     response_line, response_headers = await self._headers(
                         upstream_reader, self.response_header_timeout)
                 except (OSError, asyncio.IncompleteReadError):
-                    if attempt < max_retries:
+                    _close_upstream()
+                    if attempt < max_retries and not client_writer.is_closing():
                         await asyncio.sleep(backoffs[attempt] * random.uniform(0.8, 1.2))
                         continue
                     raise
 
                 status = self._status_code(response_line)
                 if attempt < max_retries and status in self.RETRYABLE_STATUS_CODES:
+                    _close_upstream()
+                    if client_writer.is_closing():
+                        return
                     await asyncio.sleep(backoffs[attempt] * random.uniform(0.8, 1.2))
                     continue
 
@@ -246,9 +268,15 @@ class ModelAPIGateway:
                         first_chunk = await asyncio.wait_for(
                             upstream_reader.read(4096), self.response_header_timeout)
                     except (OSError, asyncio.IncompleteReadError):
+                        _close_upstream()
+                        if client_writer.is_closing():
+                            return
                         await asyncio.sleep(backoffs[attempt] * random.uniform(0.8, 1.2))
                         continue
-                    if self._should_retry_body(first_chunk):
+                    if self._should_retry_body(first_chunk, status):
+                        _close_upstream()
+                        if client_writer.is_closing():
+                            return
                         await asyncio.sleep(backoffs[attempt] * random.uniform(0.8, 1.2))
                         continue
                 break

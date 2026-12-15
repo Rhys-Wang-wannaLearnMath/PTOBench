@@ -168,7 +168,7 @@ def stop_tree(identities, sig):
         if process_identity(identity['pid']) == identity:
             try:
                 os.kill(identity['pid'], sig)
-            except ProcessLookupError:
+            except (ProcessLookupError, PermissionError):
                 pass
 
 
