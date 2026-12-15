@@ -99,6 +99,9 @@ class ModelAPIGateway:
         b'rate limit exceeded',
         b'overloaded_error',
         b'too many requests',
+        b'codex_usage_limit_exceeded',
+        b'packy_api_error',
+        b'anomaly in your client',
     )
     RETRYABLE_HTTP200_ERROR_ENVELOPES = (
         b'"error"',
@@ -263,7 +266,7 @@ class ModelAPIGateway:
                     continue
 
                 first_chunk = b''
-                if attempt < max_retries and status in (200, 400):
+                if attempt < max_retries and status in (200, 400, 403):
                     try:
                         first_chunk = await asyncio.wait_for(
                             upstream_reader.read(4096), self.response_header_timeout)

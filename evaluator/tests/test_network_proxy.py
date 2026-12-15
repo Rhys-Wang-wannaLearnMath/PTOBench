@@ -194,6 +194,21 @@ class UpstreamRetryTests(unittest.TestCase):
         self.assertEqual(n, 1)
         self.assertIn(b'Handle too many requests gracefully', raw)
 
+    def test_retries_403_packy_api_error_and_codex_usage_limit_but_not_real_auth_403(self):
+        n, raw = self._run_sequence([
+            b'HTTP/1.1 403 Forbidden\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n{"message":"anomaly in your client","type":"packy_api_error"}',
+            b'HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\ndata: {"type":"response.failed","error":{"message":"codex_usage_limit_exceeded"}}\n\n',
+            b'HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\ndata: {"type":"response.completed"}\n\n',
+        ])
+        self.assertEqual(n, 3)
+        self.assertIn(b'response.completed', raw)
+
+        n2, raw2 = self._run_sequence([
+            b'HTTP/1.1 403 Forbidden\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n{"error":"invalid_api_key"}',
+        ])
+        self.assertEqual(n2, 1)
+        self.assertIn(b'invalid_api_key', raw2)
+
 
 if __name__ == '__main__':
     unittest.main()

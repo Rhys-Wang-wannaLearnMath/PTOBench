@@ -15,6 +15,8 @@ import common
 import isolation
 import pi_shell_wrapper
 import sandbox_supervisor
+import session
+import session_actions
 from modes._shared import config as shared_config
 from modes._shared import provider as shared_provider
 import append_parallel_ledger
@@ -52,6 +54,18 @@ class DeviceOverrideTests(unittest.TestCase):
         with patch.dict(os.environ, {"PTOBENCH_DEVICE_IDS": "1,1"}):
             with self.assertRaises(ValueError):
                 common._environment_profile(c8)
+
+    def test_execution_lock_and_marker_shard_by_device_ids(self):
+        env_no_dev = {k: v for k, v in os.environ.items() if k != "PTOBENCH_DEVICE_IDS"}
+        with patch.dict(os.environ, env_no_dev, clear=True):
+            self.assertEqual(session.execution_scope_suffix(), "")
+            self.assertEqual(session_actions._marker_path().name, "active_action.json")
+        with patch.dict(os.environ, {"PTOBENCH_DEVICE_IDS": "3,1"}):
+            self.assertEqual(session.execution_scope_suffix(), ".dev_1_3")
+            self.assertEqual(session_actions._marker_path().name, "active_action.dev_1_3.json")
+        with patch.dict(os.environ, {"PTOBENCH_DEVICE_IDS": "4,5,6,7"}):
+            self.assertEqual(session.execution_scope_suffix(), ".dev_4_5_6_7")
+            self.assertEqual(session_actions._marker_path().name, "active_action.dev_4_5_6_7.json")
 
 
 class IsolationEnvTests(unittest.TestCase):

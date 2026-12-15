@@ -127,14 +127,26 @@ def _flock(path, *, create=False):
             os.close(fd)
 
 
+def execution_scope_suffix() -> str:
+    """Return a canonical per-device-set suffix when PTOBENCH_DEVICE_IDS is set, else empty string."""
+    override = common._parse_device_ids_override()
+    if not override:
+        return ""
+    return ".dev_" + "_".join(str(d) for d in sorted(override))
+
+
 @contextlib.contextmanager
 def execution_lock():
-    """Fixed benchmark lock; never acquire it while holding a Session lock."""
+    """Fixed benchmark lock (sharded per PTOBENCH_DEVICE_IDS when set); never hold with a Session lock."""
     if getattr(_LOCKS, "session", False) or getattr(_LOCKS, "execution", None):
         raise integrity.InfrastructureError("lock order violation or recursive execution lock")
     root = _path(common.BENCHMARK_ROOT, code="invalid_request")
     try:
-        with _flock(root / ".ptobench/execution.lock", create=True):
+        suffix = execution_scope_suffix()
+    except ValueError as error:
+        raise integrity.InfrastructureError(f"execution lock unavailable: {error}") from error
+    try:
+        with _flock(root / f".ptobench/execution{suffix}.lock", create=True):
             _LOCKS.execution = (os.getpid(), root)
             try:
                 yield

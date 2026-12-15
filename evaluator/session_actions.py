@@ -115,7 +115,7 @@ def _postcheck_action(root, frozen, manifest):
 
 
 def _marker_path():
-    return common.BENCHMARK_ROOT / '.ptobench/active_action.json'
+    return common.BENCHMARK_ROOT / f'.ptobench/active_action{session.execution_scope_suffix()}.json'
 
 
 def _marker(value):
