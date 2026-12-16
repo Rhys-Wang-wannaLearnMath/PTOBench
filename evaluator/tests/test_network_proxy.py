@@ -210,5 +210,17 @@ class UpstreamRetryTests(unittest.TestCase):
         self.assertIn(b'invalid_api_key', raw2)
 
 
+    def test_retries_403_codex_client_required_until_200(self):
+        n, raw = self._run_sequence([
+            b'HTTP/1.1 403 Forbidden\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n'
+            b'{"message":"This API key only accepts requests from official Codex clients.",'
+            b'"type":"packy_invalid_request_error","code":"codex_client_required"}',
+            b'HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nOK',
+        ])
+        self.assertEqual(n, 2)
+        self.assertTrue(raw.startswith(b'HTTP/1.1 200 OK\r\n'))
+        self.assertTrue(raw.endswith(b'\r\n\r\nOK'))
+
+
 if __name__ == '__main__':
     unittest.main()

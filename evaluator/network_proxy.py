@@ -101,6 +101,9 @@ class ModelAPIGateway:
         b'too many requests',
         b'codex_usage_limit_exceeded',
         b'packy_api_error',
+        b'packy_invalid_request_error',
+        b'codex_client_required',
+        b'official codex clients',
         b'anomaly in your client',
     )
     RETRYABLE_HTTP200_ERROR_ENVELOPES = (
